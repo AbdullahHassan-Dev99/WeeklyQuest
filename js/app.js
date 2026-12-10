@@ -1,190 +1,224 @@
 // ─── app.js ───────────────────────────────────────────
-// Main application logic for WeeklyQuest
+// Main application logic for WeeklyQuest: auth, schedule, subjects,
+// weekly review and wiring of the study / stats / partner modules.
 
 import { auth, db } from './firebase-config.js';
 import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  updateProfile
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
+  onAuthStateChanged, updateProfile, sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc, collection, getDoc, getDocs, setDoc, addDoc, deleteDoc,
-  updateDoc, query, where, onSnapshot, serverTimestamp, orderBy
+  updateDoc, onSnapshot, serverTimestamp, deleteField,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { store, on, emit } from './store.js';
+import { t, locale, dayNamesShort, applyStaticTranslations, getLang, setLang } from './i18n.js';
+import {
+  settings, applySettingsFromProfile, saveSettings, xpFor, taskXP, starsFor, calcLevel, levelsList,
+  openSettingsModal, setupSettingsModal,
+} from './settings.js';
+import { toISODate, todayISO, parseISODate, weekStartDate, weekDays, startOfWeek, getWeekKeyForDate } from './dates.js';
+import { startStudyData, stopStudyData, initStudyUI, stopStudyUI, renderStudyTab, startFocusForTask, examBoost, minutesOn } from './study.js';
+import { initStats, renderStatsTab } from './stats.js';
+import { startPartner, stopPartner, initPartnerUI, renderPartnerView } from './partner.js';
+import { requestNotifPermission, startReminderLoop, stopReminderLoop } from './notify.js';
 
 // ══════════════════════════════════════════════════════
-//  CONSTANTS & CONFIG
+//  BADGES
 // ══════════════════════════════════════════════════════
-const XP_MAP = { low: 10, medium: 25, high: 50, critical: 100 };
-const PRIORITY_LABEL = { low:'🟢 Low', medium:'🟡 Medium', high:'🟠 High', critical:'🔴 Critical' };
-
-const LEVELS = [
-  { level:1,  name:'Novice',        xp:0    },
-  { level:2,  name:'Apprentice',    xp:200  },
-  { level:3,  name:'Journeyman',    xp:500  },
-  { level:4,  name:'Adept',         xp:1000 },
-  { level:5,  name:'Expert',        xp:2000 },
-  { level:6,  name:'Master',        xp:3500 },
-  { level:7,  name:'Grand Master',  xp:5500 },
-  { level:8,  name:'Champion',      xp:8000 },
-  { level:9,  name:'Legend',        xp:12000},
-  { level:10, name:'Mythic',        xp:20000},
-];
-
 const BADGES_DEF = [
-  { id:'first_task',   icon:'🗡️',  name:'First Quest',    desc:'Complete your first task',   check: s => s.totalTasks >= 1         },
-  { id:'ten_tasks',    icon:'⚔️',  name:'Warrior',        desc:'Complete 10 tasks',           check: s => s.totalTasks >= 10        },
-  { id:'fifty_tasks',  icon:'🛡️',  name:'Knight',         desc:'Complete 50 tasks',           check: s => s.totalTasks >= 50        },
-  { id:'first_crit',   icon:'🔥',  name:'Critical Hit',   desc:'Complete a Critical task',    check: s => s.criticalDone >= 1       },
-  { id:'streak_3',     icon:'🌟',  name:'On Fire',        desc:'3-day task streak',           check: s => s.streak >= 3            },
-  { id:'streak_7',     icon:'💫',  name:'Week Warrior',   desc:'7-day task streak',           check: s => s.streak >= 7            },
-  { id:'xp_500',       icon:'⚡',  name:'Energized',      desc:'Earn 500 XP total',           check: s => s.totalXP >= 500          },
-  { id:'xp_5000',      icon:'🌩️', name:'Thunder Lord',   desc:'Earn 5000 XP total',          check: s => s.totalXP >= 5000         },
-  { id:'full_day',     icon:'🏆',  name:'Perfect Day',    desc:'Complete all tasks in a day', check: s => s.perfectDays >= 1       },
-  { id:'level5',       icon:'👑',  name:'Royalty',        desc:'Reach Level 5',               check: s => s.level >= 5             },
-  { id:'partner',      icon:'🤝',  name:'Accountable',    desc:'Connect with a partner',      check: s => s.hasPartner              },
-  { id:'categories3',  icon:'🏷️', name:'Organizer',      desc:'Create 3 categories',         check: s => s.categoriesCount >= 3   },
+  { id:'first_task',  icon:'🗡️', name:'First Quest',  ar:'أول مهمة',     desc:'Complete your first task',   arDesc:'خلّص أول مهمة',          check: s => s.totalTasks >= 1 },
+  { id:'ten_tasks',   icon:'⚔️', name:'Warrior',      ar:'محارب',        desc:'Complete 10 tasks',          arDesc:'خلّص 10 مهام',           check: s => s.totalTasks >= 10 },
+  { id:'fifty_tasks', icon:'🛡️', name:'Knight',       ar:'فارس',         desc:'Complete 50 tasks',          arDesc:'خلّص 50 مهمة',           check: s => s.totalTasks >= 50 },
+  { id:'first_crit',  icon:'🔥', name:'Critical Hit', ar:'ضربة قاضية',   desc:'Complete a Critical task',   arDesc:'خلّص مهمة حرجة',          check: s => s.criticalDone >= 1 },
+  { id:'streak_3',    icon:'🌟', name:'On Fire',      ar:'مولّع',        desc:'3-day streak',               arDesc:'3 أيام ورا بعض',         check: s => s.bestStreak >= 3 },
+  { id:'streak_7',    icon:'💫', name:'Week Warrior', ar:'بطل الأسبوع',  desc:'7-day streak',               arDesc:'7 أيام ورا بعض',         check: s => s.bestStreak >= 7 },
+  { id:'streak_30',   icon:'🌙', name:'Unstoppable',  ar:'مفيش وقفة',    desc:'30-day streak',              arDesc:'30 يوم ورا بعض',         check: s => s.bestStreak >= 30 },
+  { id:'xp_500',      icon:'⚡', name:'Energized',    ar:'مشحون',        desc:'Earn 500 XP total',          arDesc:'اجمع 500 XP',            check: s => s.totalXP >= 500 },
+  { id:'xp_5000',     icon:'🌩️', name:'Thunder Lord', ar:'سيد الرعد',    desc:'Earn 5000 XP total',         arDesc:'اجمع 5000 XP',           check: s => s.totalXP >= 5000 },
+  { id:'full_day',    icon:'🏆', name:'Perfect Day',  ar:'يوم كامل',     desc:'Complete all tasks in a day', arDesc:'خلّص كل مهام يوم',      check: s => s.perfectDays >= 1 },
+  { id:'first_focus', icon:'🍅', name:'Focused',      ar:'مركّز',        desc:'Finish a focus session',     arDesc:'خلّص جلسة تركيز',        check: s => s.focusSessions >= 1 },
+  { id:'hours_10',    icon:'📖', name:'Bookworm',     ar:'دودة كتب',     desc:'Study 10 hours',             arDesc:'ذاكر 10 ساعات',          check: s => s.studyHours >= 10 },
+  { id:'hours_50',    icon:'🧠', name:'Scholar',      ar:'عالِم',        desc:'Study 50 hours',             arDesc:'ذاكر 50 ساعة',           check: s => s.studyHours >= 50 },
+  { id:'level5',      icon:'👑', name:'Royalty',      ar:'ملكي',         desc:'Reach Level 5',              arDesc:'وصّل ليفل 5',            check: s => s.level >= 5 },
+  { id:'partner',     icon:'🤝', name:'Accountable',  ar:'ملتزم',        desc:'Connect with a partner',     arDesc:'اتوصل بشريك',            check: s => s.hasPartner },
+  { id:'categories3', icon:'🏷️', name:'Organizer',    ar:'منظّم',        desc:'Create 3 subjects',          arDesc:'اعمل 3 مواد',            check: s => s.categoriesCount >= 3 },
 ];
 
 // ══════════════════════════════════════════════════════
 //  STATE
 // ══════════════════════════════════════════════════════
-let currentUser      = null;
-let userProfile      = null;
-let tasks            = [];       // today's tasks
-let categories       = [];
-let weeklyNotes      = { benefits:[], negative:[], improvements:[] };
-let partnerData      = null;
-let partnerUnsub     = null;
-let currentWeekOffset = 0;       // 0 = current week
-let weeklyItemSection = null;    // which section the modal is adding to
-let editingTaskId    = null;
-let filterState = { priority: 'all', category: 'all', status: 'all' };
+let currentUser        = null;
+let userProfile        = null;
+let allTasks           = [];
+let categories         = [];
+let tasksUnsub         = null;
+let profileUnsub       = null;
+let weeklyNotes        = { benefits:[], negative:[], improvements:[] };
+let currentWeekOffset  = 0;
+let weeklyItemSection  = null;
+let editingTaskId      = null;
+let filterState        = { priority: 'all', category: 'all', status: 'all' };
+let selectedDateKey    = null;
+let currentScheduleView = localStorage.getItem('wq_schedule_view') || settings.defaultView;
 
-// ══════════════════════════════════════════════════════
-//  HELPERS
-// ══════════════════════════════════════════════════════
+// Expose live state to the other modules
+Object.defineProperties(store, {
+  user:       { get: () => currentUser },
+  tasks:      { get: () => allTasks },
+  categories: { get: () => categories },
+  profile:    { get: () => userProfile, set: v => { userProfile = v; } },
+});
+store.addXP = (delta, extra) => updateUserStats(delta, extra);
+
 const $ = id => document.getElementById(id);
-const todayKey = () => {
-  const d = new Date(); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
-};
-const getWeekKey = (offset = 0) => {
-  const d = new Date();
-  d.setDate(d.getDate() - d.getDay() + offset * 7); // Sunday start
-  return `${d.getFullYear()}-W${getWeekNumber(d)}`;
-};
-function getWeekNumber(d) {
-  const onejan = new Date(d.getFullYear(), 0, 1);
-  return Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
-function calcLevel(xp) {
-  let lv = LEVELS[0];
-  for (const l of LEVELS) { if (xp >= l.xp) lv = l; else break; }
-  return lv;
-}
-function xpToStars(dayXP) {
-  if (dayXP >= 300) return 5;
-  if (dayXP >= 200) return 4;
-  if (dayXP >= 100) return 3;
-  if (dayXP >=  50) return 2;
-  if (dayXP >=  10) return 1;
-  return 0;
-}
-function renderStars(count, max=5) {
-  return '⭐'.repeat(count) + '☆'.repeat(max - count);
-}
-function generateInviteCode(uid, weekKey) {
-  // Deterministic, week-scoped code derived from uid
-  let hash = 0;
-  const str = uid + weekKey;
-  for (let i = 0; i < str.length; i++) { hash = ((hash << 5) - hash) + str.charCodeAt(i); hash |= 0; }
-  const hex = Math.abs(hash).toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
-  return `QUEST-${hex}`;
-}
-function showToast(msg, icon='✅') {
+
+const renderStars = (count, max = 5) => '⭐'.repeat(Math.max(0, Math.min(max, count))) + '☆'.repeat(Math.max(0, max - count));
+const matchesDate = (task, iso) => !!task && toISODate(task.dateKey) === iso;
+const fmtDate = (d, opts) => d.toLocaleDateString(locale(), opts);
+
+function showToast(msg, icon = '✅') {
+  const toast = $('toast');
   $('toast-icon').textContent = icon;
   $('toast-msg').textContent = msg;
-  $('toast').classList.remove('hidden');
-  setTimeout(() => $('toast').classList.add('hidden'), 3000);
+  toast.classList.remove('hidden');
+  clearTimeout(toast._timeout);
+  toast._timeout = setTimeout(() => toast.classList.add('hidden'), 3000);
 }
+
 function showXpPopup(xp) {
+  const pop = $('xp-popup');
   $('xp-popup-val').textContent = xp;
-  $('xp-popup').classList.remove('hidden');
-  setTimeout(() => $('xp-popup').classList.add('hidden'), 2000);
+  pop.classList.remove('hidden');
+  clearTimeout(pop._timeout);
+  pop._timeout = setTimeout(() => pop.classList.add('hidden'), 2000);
 }
+
+/** Day XP = completed tasks on that day + focus-session XP on that day. */
+function dayXP(iso) {
+  const tasksXP = allTasks.filter(tk => tk.done && matchesDate(tk, iso)).reduce((s, tk) => s + taskXP(tk), 0);
+  const sessXP = (store.sessions || []).filter(s => s.dateKey === iso).reduce((a, s) => a + (Number(s.xp) || 0), 0);
+  return tasksXP + sessXP;
+}
+
+// ══════════════════════════════════════════════════════
+//  THEME
+// ══════════════════════════════════════════════════════
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('wq_theme', theme);
+  document.querySelectorAll('.theme-option').forEach(opt => opt.classList.toggle('active', opt.dataset.theme === theme));
+}
+applyTheme(localStorage.getItem('wq_theme') || 'cosmic');
+
+$('theme-toggle-btn').addEventListener('click', e => { e.stopPropagation(); $('theme-dropdown').classList.toggle('hidden'); });
+document.querySelectorAll('.theme-option').forEach(opt => opt.addEventListener('click', () => {
+  applyTheme(opt.dataset.theme);
+  $('theme-dropdown').classList.add('hidden');
+}));
+document.addEventListener('click', e => {
+  if (!$('theme-dropdown').contains(e.target) && e.target !== $('theme-toggle-btn')) $('theme-dropdown').classList.add('hidden');
+});
+
+// ══════════════════════════════════════════════════════
+//  LANGUAGE (works before login too)
+// ══════════════════════════════════════════════════════
+applyStaticTranslations();
+
+async function toggleLanguage() {
+  const language = getLang() === 'ar' ? 'en' : 'ar';
+  if (currentUser) { await saveSettings({ ...settings, language }); return; } // saveSettings re-renders
+  settings.language = language;
+  setLang(language);
+}
+$('auth-lang-btn').addEventListener('click', toggleLanguage);
+$('lang-btn').addEventListener('click', toggleLanguage);
 
 // ══════════════════════════════════════════════════════
 //  AUTH
 // ══════════════════════════════════════════════════════
-$('go-register').addEventListener('click', () => {
-  $('login-form').classList.remove('active');
-  $('register-form').classList.add('active');
-});
-$('go-login').addEventListener('click', () => {
-  $('register-form').classList.remove('active');
-  $('login-form').classList.add('active');
+function showForm(id) {
+  ['login-form', 'register-form', 'forgot-form'].forEach(f => $(f).classList.toggle('active', f === id));
+}
+$('go-register').addEventListener('click', () => showForm('register-form'));
+$('go-login').addEventListener('click', () => showForm('login-form'));
+$('go-login-from-forgot').addEventListener('click', () => showForm('login-form'));
+$('go-forgot').addEventListener('click', () => {
+  showForm('forgot-form');
+  $('forgot-error').classList.add('hidden');
+  $('forgot-success').classList.add('hidden');
+  const loginEmail = $('login-email').value.trim();
+  if (loginEmail) $('forgot-email').value = loginEmail;
+  $('forgot-email').focus();
 });
 
-$('login-btn').addEventListener('click', async () => {
-  const email = $('login-email').value.trim();
-  const pass  = $('login-password').value;
-  $('login-error').classList.add('hidden');
-  if (!email || !pass) { showAuthError('login-error', 'Please fill in all fields.'); return; }
+$('forgot-btn').addEventListener('click', async () => {
+  const email = $('forgot-email').value.trim();
+  const errEl = $('forgot-error'), succEl = $('forgot-success'), btn = $('forgot-btn');
+  errEl.classList.add('hidden'); succEl.classList.add('hidden');
+  if (!email) { errEl.textContent = t('enterEmail'); errEl.classList.remove('hidden'); return; }
+  btn.disabled = true; btn.textContent = t('sendingLink');
   try {
-    $('login-btn').textContent = 'Logging in...';
-    await signInWithEmailAndPassword(auth, email, pass);
-  } catch(e) {
-    showAuthError('login-error', friendlyAuthError(e.code));
-    $('login-btn').textContent = 'Login';
+    await sendPasswordResetEmail(auth, email);
+    succEl.textContent = t('resetSent'); succEl.classList.remove('hidden');
+    showToast(t('resetSentToast'), '📧');
+  } catch (e) {
+    errEl.textContent = friendlyAuthError(e.code); errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false; btn.textContent = t('sendResetLink');
   }
 });
 
-$('register-btn').addEventListener('click', async () => {
-  const name  = $('reg-name').value.trim();
-  const email = $('reg-email').value.trim();
-  const pass  = $('reg-password').value;
-  $('reg-error').classList.add('hidden');
-  if (!name || !email || !pass) { showAuthError('reg-error', 'Please fill in all fields.'); return; }
-  if (pass.length < 6) { showAuthError('reg-error', 'Password must be at least 6 characters.'); return; }
+$('login-btn').addEventListener('click', async () => {
+  const email = $('login-email').value.trim(), pass = $('login-password').value;
+  $('login-error').classList.add('hidden');
+  if (!email || !pass) { showAuthError('login-error', t('fillAll')); return; }
   try {
-    $('register-btn').textContent = 'Creating...';
+    $('login-btn').textContent = t('loggingIn');
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (e) {
+    showAuthError('login-error', friendlyAuthError(e.code));
+  } finally { $('login-btn').textContent = t('login'); }
+});
+$('login-password').addEventListener('keydown', e => { if (e.key === 'Enter') $('login-btn').click(); });
+
+$('register-btn').addEventListener('click', async () => {
+  const name = $('reg-name').value.trim(), email = $('reg-email').value.trim(), pass = $('reg-password').value;
+  $('reg-error').classList.add('hidden');
+  if (!name || !email || !pass) { showAuthError('reg-error', t('fillAll')); return; }
+  if (pass.length < 6) { showAuthError('reg-error', t('passShort')); return; }
+  try {
+    $('register-btn').textContent = t('creating');
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     await updateProfile(cred.user, { displayName: name });
     await setDoc(doc(db, 'users', cred.user.uid), {
       displayName: name, email, totalXP: 0, totalTasks: 0,
-      criticalDone: 0, streak: 0, perfectDays: 0, categoriesCount: 0,
-      hasPartner: false, level: 1, createdAt: serverTimestamp()
+      criticalDone: 0, streak: 0, bestStreak: 0, perfectDays: 0, categoriesCount: 0,
+      hasPartner: false, level: 1, createdAt: serverTimestamp(),
+      settings: { ...settings, language: getLang() },
     });
-  } catch(e) {
+  } catch (e) {
     showAuthError('reg-error', friendlyAuthError(e.code));
-    $('register-btn').textContent = 'Create Account';
-  }
+  } finally { $('register-btn').textContent = t('createAccount'); }
 });
 
-$('logout-btn').addEventListener('click', async () => {
-  if (partnerUnsub) partnerUnsub();
-  await signOut(auth);
-});
+$('logout-btn').addEventListener('click', () => signOut(auth));
 
-function showAuthError(id, msg) {
-  const el = $(id); el.textContent = msg; el.classList.remove('hidden');
-}
-function friendlyAuthError(code) {
-  const map = {
-    'auth/user-not-found': 'No account found with this email.',
-    'auth/wrong-password': 'Incorrect password.',
-    'auth/email-already-in-use': 'Email already registered.',
-    'auth/invalid-email': 'Invalid email address.',
-    'auth/weak-password': 'Password too weak.',
-    'auth/too-many-requests': 'Too many attempts. Please wait.',
-    'auth/invalid-credential': 'Invalid email or password.',
-  };
-  return map[code] || 'Something went wrong. Try again.';
+function showAuthError(id, msg) { const el = $(id); el.textContent = msg; el.classList.remove('hidden'); }
+function friendlyAuthError(code) { const m = t(code); return m === code ? t('somethingWrong') : m; }
+
+function teardown() {
+  if (tasksUnsub) { tasksUnsub(); tasksUnsub = null; }
+  if (profileUnsub) { profileUnsub(); profileUnsub = null; }
+  stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop();
+  allTasks = []; categories = []; userProfile = null;
 }
 
-// Auth state
 onAuthStateChanged(auth, async user => {
   if (user) {
     currentUser = user;
@@ -193,6 +227,7 @@ onAuthStateChanged(auth, async user => {
     await initApp();
   } else {
     currentUser = null;
+    teardown();
     $('auth-overlay').classList.remove('hidden');
     $('app').classList.add('hidden');
   }
@@ -201,269 +236,557 @@ onAuthStateChanged(auth, async user => {
 // ══════════════════════════════════════════════════════
 //  APP INIT
 // ══════════════════════════════════════════════════════
+let appWired = false;
+
 async function initApp() {
-  // Load user profile
+  selectedDateKey = todayISO();
   const snap = await getDoc(doc(db, 'users', currentUser.uid));
   userProfile = snap.exists() ? snap.data() : {};
+  applySettingsFromProfile(userProfile);
+  currentScheduleView = localStorage.getItem('wq_schedule_view') || settings.defaultView;
 
-  // Set UI
-  const name = currentUser.displayName || 'User';
-  $('user-initials').textContent = name.slice(0,2).toUpperCase();
+  const name = currentUser.displayName || 'Hero';
+  $('user-initials').textContent = name.slice(0, 2).toUpperCase();
   $('dropdown-name').textContent = name;
   $('dropdown-email').textContent = currentUser.email;
 
-  $('today-date').textContent = new Date().toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  if (!appWired) {
+    appWired = true;
+    setupScheduleControls();
+    setupSettingsModal(showToast);
+    initStudyUI();
+    initStats();
+    initPartnerUI();
+    on('settings', onSettingsChanged);
+    on('sessions', () => { updateDayStats(); updateHeaderStats(); if (activeTab() === 'weekly') renderWeeklyReview(); });
+    on('exams', () => renderActiveScheduleView());
+    on('profile', updateHeaderStats);
+  } else {
+    initStudyUI();
+  }
 
-  // Load data
   await loadCategories();
-  await loadTasks();
-  await loadWeeklyNotes();
+  loadTasks();
+  watchProfile();
+  startStudyData(showToast);
+  startPartner(showToast);
+  startReminderLoop();
+
+  renderPriorityOptions();
   updateHeaderStats();
   renderWeeklyReview();
-  setupPartnerTab();
+}
+
+// Keep profile + settings in sync across devices
+function watchProfile() {
+  if (profileUnsub) profileUnsub();
+  let lastSettings = JSON.stringify(settings);
+  profileUnsub = onSnapshot(doc(db, 'users', currentUser.uid), snap => {
+    if (!snap.exists()) return;
+    userProfile = snap.data();
+    const incoming = JSON.stringify(userProfile.settings || null);
+    if (userProfile.settings && incoming !== lastSettings) {
+      applySettingsFromProfile(userProfile);
+      lastSettings = JSON.stringify(settings);
+      emit('settings');
+    }
+    updateHeaderStats();
+    renderPartnerView();
+  });
+}
+
+function onSettingsChanged() {
+  applyStaticTranslations();
+  renderPriorityOptions();
+  renderCategorySelects();
+  renderActiveScheduleView();
+  renderWeekStrip();
+  updateDayStats();
+  updateHeaderStats();
+  if (activeTab() === 'weekly') renderWeeklyReview();
+  renderStudyTab();
+  renderStatsTab();
 }
 
 // ══════════════════════════════════════════════════════
-//  TABS
+//  TABS & MENUS
 // ══════════════════════════════════════════════════════
-document.querySelectorAll('.tab-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-    btn.classList.add('active');
-    $(`tab-${btn.dataset.tab}-panel`).classList.add('active');
-    if (btn.dataset.tab === 'weekly') renderWeeklyReview();
-    if (btn.dataset.tab === 'partner') setupPartnerTab();
-  });
-});
+const activeTab = () => document.querySelector('.tab-btn.active')?.dataset.tab;
 
-// User avatar dropdown
-$('user-avatar-btn').addEventListener('click', (e) => {
-  e.stopPropagation();
-  $('user-dropdown').classList.toggle('hidden');
-});
+document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  $(`tab-${btn.dataset.tab}-panel`).classList.add('active');
+  const tab = btn.dataset.tab;
+  if (tab === 'schedule') { renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); }
+  if (tab === 'study') renderStudyTab();
+  if (tab === 'weekly') renderWeeklyReview();
+  if (tab === 'stats') renderStatsTab();
+  if (tab === 'partner') renderPartnerView();
+}));
+
+$('user-avatar-btn').addEventListener('click', e => { e.stopPropagation(); $('user-dropdown').classList.toggle('hidden'); });
+$('user-dropdown').addEventListener('click', e => e.stopPropagation());
 document.addEventListener('click', () => $('user-dropdown').classList.add('hidden'));
 
+$('settings-btn').addEventListener('click', () => { $('user-dropdown').classList.add('hidden'); openSettingsModal(); });
+
+$('notif-btn').addEventListener('click', async () => {
+  $('user-dropdown').classList.add('hidden');
+  const res = await requestNotifPermission();
+  if (res === 'granted') {
+    if (!settings.notifications.enabled) await saveSettings({ ...settings, notifications: { ...settings.notifications, enabled: true } });
+    showToast(t('notifsOn'), '🔔');
+  } else if (res === 'unsupported') showToast(t('notifsUnsupported'), '⚠️');
+  else showToast(t('notifsBlocked'), '⚠️');
+});
+
+// Close any modal by clicking its dark background or pressing Escape
+document.querySelectorAll('.modal-overlay').forEach(ov => ov.addEventListener('mousedown', e => { if (e.target === ov) ov.classList.add('hidden'); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden')); });
+
 // ══════════════════════════════════════════════════════
-//  CATEGORIES
+//  SUBJECTS (stored in the "categories" collection)
 // ══════════════════════════════════════════════════════
 async function loadCategories() {
-  const snap = await getDocs(collection(db, 'users', currentUser.uid, 'categories'));
-  categories = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  try {
+    const snap = await getDocs(collection(db, 'users', currentUser.uid, 'categories'));
+    categories = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) { console.error('Error loading subjects:', err); }
   renderCategorySelects();
+  emit('categories');
 }
 
 function renderCategorySelects() {
-  const taskCatSel = $('task-category');
-  const filterSel  = $('category-filter');
-  // Task modal
-  taskCatSel.innerHTML = '<option value="">Select category...</option>';
-  // Filter
-  filterSel.innerHTML  = '<option value="all">All Categories</option>';
-  categories.forEach(c => {
-    const o1 = new Option(c.name, c.id); taskCatSel.appendChild(o1);
-    const o2 = new Option(c.name, c.id); filterSel.appendChild(o2);
-  });
+  $('task-category').innerHTML = `<option value="">${t('selectSubject')}</option>`;
+  categories.forEach(c => $('task-category').appendChild(new Option(c.name, c.id)));
+  const f = $('category-filter');
+  f.innerHTML = `<option value="all">${t('allSubjects')}</option>`;
+  categories.forEach(c => f.appendChild(new Option(c.name, c.id)));
+  f.value = categories.some(c => c.id === filterState.category) ? filterState.category : 'all';
 }
 
 function renderCategoryManager() {
   const list = $('category-list-manage');
   list.innerHTML = '';
-  if (!categories.length) {
-    list.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem;text-align:center;padding:16px">No categories yet.</p>';
-    return;
-  }
+  if (!categories.length) { list.innerHTML = `<p class="wcard-empty">${t('noSubjects')}</p>`; return; }
   categories.forEach(c => {
     const item = document.createElement('div');
     item.className = 'category-item';
     item.innerHTML = `
-      <span class="cat-dot" style="background:${c.color}"></span>
-      <span class="cat-name">${c.name}</span>
-      <button class="cat-del-btn" data-id="${c.id}">🗑️</button>
-    `;
+      <span class="cat-dot" style="background:${c.color || '#7c3aed'}"></span>
+      <span class="cat-name">${escapeHtml(c.name)}</span>
+      <input type="number" class="cat-target" min="0" max="168" step="0.5" value="${c.weeklyTarget ?? ''}" title="${t('targetHrs')}" placeholder="h" />
+      <button class="cat-del-btn" title="${t('del')}">🗑️</button>`;
     item.querySelector('.cat-del-btn').addEventListener('click', () => deleteCategory(c.id));
+    item.querySelector('.cat-target').addEventListener('change', async e => {
+      const v = e.target.value === '' ? 0 : Math.max(0, Math.min(168, Number(e.target.value) || 0));
+      await updateDoc(doc(db, 'users', currentUser.uid, 'categories', c.id), { weeklyTarget: v });
+      c.weeklyTarget = v;
+      emit('categories');
+      showToast(t('targetSaved'), '🎯');
+    });
     list.appendChild(item);
   });
 }
 
-$('manage-categories-btn').addEventListener('click', () => {
-  renderCategoryManager();
-  $('category-modal').classList.remove('hidden');
-});
+$('manage-categories-btn').addEventListener('click', openSubjects);
+$('study-subjects-btn').addEventListener('click', openSubjects);
+function openSubjects() { renderCategoryManager(); $('category-modal').classList.remove('hidden'); }
 $('close-category-modal').addEventListener('click', () => $('category-modal').classList.add('hidden'));
 $('close-cat-footer').addEventListener('click', () => $('category-modal').classList.add('hidden'));
 
 $('add-category-btn').addEventListener('click', async () => {
-  const name  = $('new-category-input').value.trim();
+  const name = $('new-category-input').value.trim();
   const color = $('new-category-color').value;
+  const weeklyTarget = Math.max(0, Math.min(168, Number($('new-category-target').value) || 0));
   if (!name) return;
-  const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color });
-  categories.push({ id: ref.id, name, color });
-  $('new-category-input').value = '';
-  renderCategorySelects();
-  renderCategoryManager();
-  // Update stats
+  const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color, weeklyTarget });
+  categories.push({ id: ref.id, name, color, weeklyTarget });
+  $('new-category-input').value = ''; $('new-category-target').value = '';
+  renderCategorySelects(); renderCategoryManager();
   await updateDoc(doc(db, 'users', currentUser.uid), { categoriesCount: categories.length });
-  showToast('Category added!', '🏷️');
+  emit('categories');
+  showToast(t('subjectAdded'), '📚');
 });
 
 async function deleteCategory(id) {
+  if (!confirm(t('confirmDeleteSubject'))) return;
   await deleteDoc(doc(db, 'users', currentUser.uid, 'categories', id));
   categories = categories.filter(c => c.id !== id);
-  renderCategorySelects();
-  renderCategoryManager();
-  showToast('Category deleted.', '🗑️');
+  renderCategorySelects(); renderCategoryManager(); renderActiveScheduleView();
+  emit('categories');
+  showToast(t('subjectDeleted'), '🗑️');
 }
 
 // ══════════════════════════════════════════════════════
-//  TASKS
+//  TASKS: REAL-TIME SYNC
 // ══════════════════════════════════════════════════════
-async function loadTasks() {
-  const q = query(
-    collection(db, 'users', currentUser.uid, 'tasks'),
-    where('dateKey', '==', todayKey()),
-    orderBy('createdAt', 'asc')
-  );
-  // Real-time listener
-  onSnapshot(q, snap => {
-    tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    renderTasks();
-    updateTodayStats();
+function loadTasks() {
+  if (tasksUnsub) tasksUnsub();
+  tasksUnsub = onSnapshot(collection(db, 'users', currentUser.uid, 'tasks'), snap => {
+    allTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderActiveScheduleView();
+    renderWeekStrip();
+    updateDayStats();
     updateHeaderStats();
+    if (activeTab() === 'weekly') renderWeeklyReview();
+    emit('tasks');
+  }, err => {
+    console.error('Tasks onSnapshot error:', err);
+    showToast(t('syncError', { msg: err.message }), '⚠️');
   });
 }
 
-function renderTasks() {
-  const list = $('task-list');
-  const empty = $('tasks-empty');
-
-  let filtered = [...tasks];
-  if (filterState.priority !== 'all') filtered = filtered.filter(t => t.priority === filterState.priority);
-  if (filterState.category !== 'all') filtered = filtered.filter(t => t.categoryId === filterState.category);
-  if (filterState.status !== 'all')   filtered = filtered.filter(t => filterState.status === 'done' ? t.done : !t.done);
-
-  // Remove old cards (keep empty state)
-  list.querySelectorAll('.task-card').forEach(c => c.remove());
-
-  if (!filtered.length) { empty.classList.remove('hidden'); return; }
-  empty.classList.add('hidden');
-
-  // Sort: pending first, then by time
-  filtered.sort((a,b) => {
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    return (a.startTime || '').localeCompare(b.startTime || '');
+function getSelectedDayTasks() {
+  let list = allTasks.filter(tk => matchesDate(tk, selectedDateKey));
+  if (filterState.priority !== 'all') list = list.filter(tk => examBoost(tk).priority === filterState.priority);
+  if (filterState.category !== 'all') list = list.filter(tk => tk.categoryId === filterState.category);
+  if (filterState.status !== 'all') list = list.filter(tk => filterState.status === 'done' ? tk.done : !tk.done);
+  return list.sort((a, b) => {
+    if (a.startTime && b.startTime) return a.startTime.localeCompare(b.startTime);
+    if (a.startTime) return -1;
+    if (b.startTime) return 1;
+    return (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0);
   });
+}
 
-  filtered.forEach(task => {
-    const cat = categories.find(c => c.id === task.categoryId);
-    const xp  = XP_MAP[task.priority] || 25;
+/** Shared pieces of a task's display, used by all three views. */
+function taskView(task) {
+  const cat = categories.find(c => c.id === task.categoryId);
+  const boost = examBoost(task);
+  // A finished task keeps the priority it was completed at
+  const prio = task.done ? (task.donePriority || task.priority || 'medium') : boost.priority;
+  const xp = task.done ? taskXP(task) : xpFor(prio);
+  const catHtml = cat
+    ? `<span class="table-cat-badge" style="background:${cat.color}22;color:var(--text-primary);border:1px solid ${cat.color}66"><span class="cat-dot" style="background:${cat.color}"></span>${escapeHtml(cat.name)}</span>`
+    : '';
+  const examHtml = boost.exam && boost.days !== null
+    ? `<span class="exam-chip ${boost.days <= settings.exams.criticalDays ? 'urgent' : ''}" title="${escapeHtml(boost.exam.title)}">${boost.days === 0 ? t('examToday') : t('examIn', { n: boost.days })}</span>`
+    : '';
+  const prioHtml = `<span class="table-prio-badge" style="background:color-mix(in srgb, var(--prio-${prio}) 14%, transparent);color:var(--text-primary)" ${boost.boosted ? `title="${t('boosted')}"` : ''}>
+      <span class="prio-dot" style="background:var(--prio-${prio})"></span>${t(prio).replace(/^\S+\s/, '')}${boost.boosted ? ' ⬆' : ''}
+      <span class="table-xp-pill">+${xp} XP</span></span>`;
+  const focusMin = task.focusMinutes ? `<span class="focus-min">🍅 ${t('studyMinShort', { min: task.focusMinutes })}</span>` : '';
+  const focusBtn = task.done ? '' : `<button class="task-action-btn focus-btn" title="${t('focusOn')}">▶</button>`;
+  const actions = `<div class="table-actions">${focusBtn}
+      <button class="task-action-btn edit-btn" title="${t('edit')}">✏️</button>
+      <button class="task-action-btn delete delete-btn" title="${t('del')}">🗑️</button></div>`;
+  return { cat, prio, xp, catHtml, examHtml, prioHtml, focusMin, actions };
+}
 
+function bindTaskActions(el, task) {
+  el.querySelectorAll('.table-check, .task-check, .table-status-pill').forEach(b => b.addEventListener('click', () => toggleTask(task)));
+  el.querySelector('.focus-btn')?.addEventListener('click', () => startFocusForTask(task));
+  el.querySelector('.edit-btn').addEventListener('click', () => openEditTask(task));
+  el.querySelector('.delete-btn').addEventListener('click', () => deleteTask(task.id));
+}
+
+function renderActiveScheduleView() {
+  if (!currentUser) return;
+  updateDateDisplays();
+  $('view-schedule-table-container').classList.toggle('hidden', currentScheduleView !== 'table');
+  $('view-timetable-container').classList.toggle('hidden', currentScheduleView !== 'timetable');
+  $('view-cards-container').classList.toggle('hidden', currentScheduleView !== 'cards');
+  document.querySelectorAll('.view-switch-btn').forEach(b => b.classList.toggle('active', b.dataset.view === currentScheduleView));
+  if (currentScheduleView === 'table') renderScheduleTable();
+  else if (currentScheduleView === 'timetable') renderTimetableGrid();
+  else renderCardsView();
+}
+
+// ──── VIEW 1: TABLE ────
+function renderScheduleTable() {
+  const tbody = $('schedule-table-tbody');
+  tbody.innerHTML = '';
+  const dayTasks = getSelectedDayTasks();
+  $('table-empty').classList.toggle('hidden', dayTasks.length > 0);
+  dayTasks.forEach(task => {
+    const v = taskView(task);
+    const tr = document.createElement('tr');
+    tr.className = `schedule-row ${task.done ? 'done' : ''}`;
+    tr.dataset.priority = v.prio;
+    tr.innerHTML = `
+      <td class="table-time-cell">${task.startTime
+        ? `<span class="table-time-badge">⏰ ${task.startTime}${task.endTime ? ' → ' + task.endTime : ''}</span>`
+        : `<span class="table-time-empty">${t('anytime')}</span>`}</td>
+      <td class="table-quest-cell">
+        <div class="table-quest-title-wrap">
+          <div class="table-check ${task.done ? 'checked' : ''}" title="${task.done ? t('markPending') : t('complete')}"></div>
+          <span class="table-quest-title">${escapeHtml(task.name)}</span>
+        </div>
+        <div class="table-quest-extra">${v.examHtml}${v.focusMin}</div>
+        ${task.notes ? `<div class="table-quest-notes">📝 ${escapeHtml(task.notes)}</div>` : ''}
+      </td>
+      <td>${v.catHtml || '<span style="color:var(--text-muted);font-size:0.75rem">—</span>'}</td>
+      <td>${v.prioHtml}</td>
+      <td><span class="table-status-pill ${task.done ? 'done' : 'pending'}">${task.done ? t('statusDone') : t('statusPending')}</span></td>
+      <td>${v.actions}</td>`;
+    bindTaskActions(tr, task);
+    tbody.appendChild(tr);
+  });
+}
+
+// ──── VIEW 2: HOURLY TIMETABLE ────
+const formatHourLabel = h => new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+
+function renderTimetableGrid() {
+  const grid = $('timetable-grid');
+  grid.innerHTML = '';
+  const dayTasks = getSelectedDayTasks();
+  const timed = dayTasks.filter(tk => !!tk.startTime);
+  const untimed = dayTasks.filter(tk => !tk.startTime);
+  const { startHour, endHour } = settings.timetable;
+  // Timed tasks outside the configured hours still need to show somewhere
+  const outside = timed.filter(tk => { const h = parseInt(tk.startTime, 10); return h < startHour || h > endHour; });
+  const loose = untimed.concat(outside);
+
+  $('untimed-quests-box').classList.toggle('hidden', !loose.length);
+  $('untimed-count').textContent = t('questsN', { n: loose.length });
+  $('untimed-list').innerHTML = '';
+  loose.forEach(task => $('untimed-list').appendChild(createTimetableQuestCard(task)));
+
+  const isToday = selectedDateKey === todayISO();
+  const now = new Date();
+  for (let h = startHour; h <= endHour; h++) {
+    const hourStr = String(h).padStart(2, '0') + ':00';
+    const row = document.createElement('div');
+    row.className = 'time-row';
+    row.innerHTML = `<div class="time-label">${formatHourLabel(h)}</div>`;
+    if (isToday && now.getHours() === h) {
+      const marker = document.createElement('div');
+      marker.className = 'current-time-marker';
+      marker.style.top = `${(now.getMinutes() / 60) * 100}%`;
+      row.appendChild(marker);
+    }
+    const slot = document.createElement('div');
+    slot.className = 'time-slot';
+    timed.filter(tk => parseInt(tk.startTime, 10) === h).forEach(task => slot.appendChild(createTimetableQuestCard(task)));
+    const addBtn = document.createElement('button');
+    addBtn.className = 'time-slot-add-btn';
+    addBtn.textContent = t('addAt', { time: hourStr });
+    addBtn.addEventListener('click', () => openAddTask(selectedDateKey, hourStr));
+    slot.appendChild(addBtn);
+    row.appendChild(slot);
+    grid.appendChild(row);
+  }
+}
+
+function createTimetableQuestCard(task) {
+  const v = taskView(task);
+  const card = document.createElement('div');
+  card.className = `timetable-quest-card ${task.done ? 'done' : ''}`;
+  card.dataset.priority = v.prio;
+  card.innerHTML = `
+    <div class="table-check ${task.done ? 'checked' : ''}" title="${t('complete')}"></div>
+    <span class="t-quest-name">${escapeHtml(task.name)}</span>
+    ${task.startTime ? `<span class="t-quest-time">${task.startTime}${task.endTime ? ' - ' + task.endTime : ''}</span>` : ''}
+    ${v.catHtml}${v.examHtml}
+    <span class="table-xp-pill">+${v.xp} XP</span>
+    ${v.actions}`;
+  bindTaskActions(card, task);
+  return card;
+}
+
+// ──── VIEW 3: CARDS ────
+function renderCardsView() {
+  const list = $('task-list');
+  list.querySelectorAll('.task-card').forEach(c => c.remove());
+  const dayTasks = getSelectedDayTasks();
+  $('tasks-empty').classList.toggle('hidden', dayTasks.length > 0);
+  dayTasks.forEach(task => {
+    const v = taskView(task);
     const card = document.createElement('div');
     card.className = `task-card ${task.done ? 'done' : ''}`;
-    card.dataset.priority = task.priority;
-
+    card.dataset.priority = v.prio;
     card.innerHTML = `
-      <div class="task-check ${task.done ? 'checked' : ''}" data-id="${task.id}"></div>
+      <div class="task-check ${task.done ? 'checked' : ''}"></div>
       <div class="task-body">
-        <div class="task-name">${task.name}</div>
+        <div class="task-name">${escapeHtml(task.name)}</div>
         <div class="task-meta">
-          ${task.startTime ? `<span class="task-time">${task.startTime}${task.endTime ? ' → '+task.endTime : ''}</span>` : ''}
-          ${cat ? `<span class="task-cat-badge" style="background:${cat.color}22;color:${cat.color};border:1px solid ${cat.color}44">${cat.name}</span>` : ''}
-          <span class="task-prio-badge" style="background:var(--prio-${task.priority})22;color:var(--prio-${task.priority})">${PRIORITY_LABEL[task.priority]}</span>
-          <span class="task-xp-badge">+${xp} XP</span>
+          ${task.startTime ? `<span class="task-time">⏰ ${task.startTime}${task.endTime ? ' → ' + task.endTime : ''}</span>` : ''}
+          ${v.catHtml}${v.prioHtml}${v.examHtml}${v.focusMin}
         </div>
-        ${task.notes ? `<div class="task-notes">📝 ${task.notes}</div>` : ''}
+        ${task.notes ? `<div class="task-notes">📝 ${escapeHtml(task.notes)}</div>` : ''}
       </div>
-      <div class="task-actions">
-        <button class="task-action-btn edit-btn" data-id="${task.id}" title="Edit">✏️</button>
-        <button class="task-action-btn delete delete-btn" data-id="${task.id}" title="Delete">🗑️</button>
-      </div>
-    `;
-
-    // Toggle done
-    card.querySelector('.task-check').addEventListener('click', () => toggleTask(task.id, task.done, task.priority));
-
-    // Edit
-    card.querySelector('.edit-btn').addEventListener('click', () => openEditTask(task));
-
-    // Delete
-    card.querySelector('.delete-btn').addEventListener('click', () => deleteTask(task.id));
-
+      ${v.actions.replace('table-actions', 'task-actions')}`;
+    bindTaskActions(card, task);
     list.appendChild(card);
   });
 }
 
-async function toggleTask(id, wasDone, priority) {
-  const nowDone = !wasDone;
-  const xp = XP_MAP[priority] || 25;
-  await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', id), { done: nowDone });
-  if (nowDone) {
-    showXpPopup(xp);
-    showToast(`+${xp} XP earned! Quest complete! ⚔️`, '✅');
-    await updateUserStats(xp, priority);
-  } else {
-    await updateUserStats(-xp, null, true);
+// ══════════════════════════════════════════════════════
+//  WEEK STRIP & DAY NAVIGATION
+// ══════════════════════════════════════════════════════
+function selectDate(iso) {
+  selectedDateKey = iso;
+  renderActiveScheduleView();
+  renderWeekStrip();
+  updateDayStats();
+}
+
+function setupScheduleControls() {
+  $('prev-day-btn').addEventListener('click', () => changeSelectedDate(-1));
+  $('next-day-btn').addEventListener('click', () => changeSelectedDate(1));
+  $('go-today-btn').addEventListener('click', () => selectDate(todayISO()));
+  $('date-jump-input').addEventListener('change', e => { if (e.target.value) selectDate(toISODate(e.target.value)); });
+
+  document.querySelectorAll('.view-switch-btn').forEach(btn => btn.addEventListener('click', () => {
+    currentScheduleView = btn.dataset.view;
+    localStorage.setItem('wq_schedule_view', currentScheduleView);
+    renderActiveScheduleView();
+  }));
+  $('table-add-first-btn').addEventListener('click', () => openAddTask(selectedDateKey));
+
+  $('priority-filter').addEventListener('click', e => {
+    const chip = e.target.closest('.chip'); if (!chip) return;
+    $('priority-filter').querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    filterState.priority = chip.dataset.value;
+    renderActiveScheduleView();
+  });
+  $('status-filter').addEventListener('click', e => {
+    const chip = e.target.closest('.chip'); if (!chip) return;
+    $('status-filter').querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    filterState.status = chip.dataset.value;
+    renderActiveScheduleView();
+  });
+  $('category-filter').addEventListener('change', e => { filterState.category = e.target.value; renderActiveScheduleView(); });
+}
+
+function changeSelectedDate(delta) {
+  const d = parseISODate(selectedDateKey);
+  d.setDate(d.getDate() + delta);
+  selectDate(toISODate(d));
+}
+
+function updateDateDisplays() {
+  const d = parseISODate(selectedDateKey);
+  const isToday = selectedDateKey === todayISO();
+  $('today-date').textContent = fmtDate(d, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  $('nav-day-label').textContent = isToday ? t('today') : fmtDate(d, { weekday: 'short' });
+  $('nav-day-date').textContent = fmtDate(d, { month: 'short', day: 'numeric', year: 'numeric' });
+  $('date-jump-input').value = selectedDateKey;
+}
+
+function renderWeekStrip() {
+  const container = $('week-strip-container');
+  if (!container || !selectedDateKey) return;
+  container.innerHTML = '';
+  const first = startOfWeek(selectedDateKey);
+  const names = dayNamesShort();
+  const todayStr = todayISO();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(first); d.setDate(d.getDate() + i);
+    const iso = toISODate(d);
+    const dayTasks = allTasks.filter(tk => matchesDate(tk, iso));
+    const done = dayTasks.filter(tk => tk.done).length;
+    const card = document.createElement('div');
+    card.className = `strip-day-card ${iso === selectedDateKey ? 'active' : ''} ${iso === todayStr ? 'is-today' : ''}`;
+    card.innerHTML = `
+      <span class="strip-day-name">${names[d.getDay()]}</span>
+      <span class="strip-day-num">${d.getDate()}</span>
+      <div class="strip-day-meta"><span class="strip-day-badge">${dayTasks.length ? `${done}/${dayTasks.length}` : '0'}</span></div>`;
+    card.addEventListener('click', () => selectDate(iso));
+    container.appendChild(card);
   }
 }
 
-async function updateUserStats(xpDelta, priority=null, reverse=false) {
+// ══════════════════════════════════════════════════════
+//  TASK ACTIONS
+// ══════════════════════════════════════════════════════
+async function toggleTask(task) {
+  const nowDone = !task.done;
+  const prio = examBoost(task).priority;            // computed before the flip
+  const xp = nowDone ? xpFor(prio) : taskXP(task);
+  const wasCritical = nowDone ? prio === 'critical' : (task.critical ?? task.priority === 'critical');
+
+  const local = allTasks.find(x => x.id === task.id);
+  if (local) { local.done = nowDone; local.donePriority = nowDone ? prio : undefined; local.xpAwarded = nowDone ? xp : undefined; }
+  renderActiveScheduleView(); renderWeekStrip(); updateDayStats();
+
+  try {
+    await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', task.id), nowDone
+      ? { done: true, xpAwarded: xp, critical: prio === 'critical', donePriority: prio }
+      : { done: false, xpAwarded: deleteField(), critical: deleteField(), donePriority: deleteField() });
+    if (nowDone) { showXpPopup(xp); showToast(t('questCompleted', { xp }), '✅'); }
+    await updateUserStats(nowDone ? xp : -xp, { tasks: nowDone ? 1 : -1, critical: wasCritical ? (nowDone ? 1 : -1) : 0 });
+  } catch (err) {
+    console.error('Error toggling task:', err);
+    showToast(t('saveFailed', { msg: err.message }), '⚠️');
+  }
+}
+
+async function updateUserStats(xpDelta, { tasks = 0, critical = 0 } = {}) {
   const uref = doc(db, 'users', currentUser.uid);
   const snap = await getDoc(uref);
   const data = snap.data() || {};
-  const newXP = Math.max(0, (data.totalXP || 0) + xpDelta);
-  const newTasks = Math.max(0, (data.totalTasks || 0) + (reverse ? -1 : 1));
-  const newCrit  = priority === 'critical' && !reverse ? (data.criticalDone || 0) + 1 : (data.criticalDone || 0);
-  const level = calcLevel(newXP).level;
-  await updateDoc(uref, { totalXP: newXP, totalTasks: newTasks, criticalDone: newCrit, level });
-  userProfile = { ...userProfile, totalXP: newXP, totalTasks: newTasks, criticalDone: newCrit, level };
+  const totalXP = Math.max(0, (data.totalXP || 0) + xpDelta);
+  const totalTasks = Math.max(0, (data.totalTasks || 0) + tasks);
+  const criticalDone = Math.max(0, (data.criticalDone || 0) + critical);
+  const level = calcLevel(totalXP).level;
+  await updateDoc(uref, { totalXP, totalTasks, criticalDone, level });
+  userProfile = { ...userProfile, totalXP, totalTasks, criticalDone, level };
   updateHeaderStats();
 }
 
 async function deleteTask(id) {
-  await deleteDoc(doc(db, 'users', currentUser.uid, 'tasks', id));
-  showToast('Task deleted.', '🗑️');
+  if (!confirm(t('confirmDelete'))) return;
+  allTasks = allTasks.filter(tk => tk.id !== id);
+  renderActiveScheduleView(); renderWeekStrip(); updateDayStats();
+  try {
+    await deleteDoc(doc(db, 'users', currentUser.uid, 'tasks', id));
+    showToast(t('questDeleted'), '🗑️');
+  } catch (err) {
+    showToast(t('saveFailed', { msg: err.message }), '⚠️');
+  }
 }
 
-// ──── Task Modal ────
-$('open-add-task').addEventListener('click', () => openAddTask());
+// ──── Task modal ────
+$('open-add-task').addEventListener('click', () => openAddTask(selectedDateKey));
 $('close-task-modal').addEventListener('click', closeTaskModal);
 $('cancel-task-modal').addEventListener('click', closeTaskModal);
 $('save-task-btn').addEventListener('click', saveTask);
+$('task-name').addEventListener('keydown', e => { if (e.key === 'Enter') saveTask(); });
 
-function openAddTask() {
-  editingTaskId = null;
-  $('task-modal-title').textContent = 'New Quest';
-  $('task-name').value = '';
-  $('task-start').value = '';
-  $('task-end').value = '';
-  $('task-priority').value = 'medium';
-  $('task-category').value = '';
-  $('task-notes').value = '';
+function renderPriorityOptions() {
+  const sel = $('task-priority');
+  const cur = sel.value || 'medium';
+  sel.innerHTML = ['low', 'medium', 'high', 'critical'].map(p => `<option value="${p}">${t(p)} (${xpFor(p)} XP)</option>`).join('');
+  sel.value = cur;
+}
+
+function fillTaskModal(title, task) {
+  $('task-modal-title').textContent = title;
+  $('task-name').value = task.name || '';
+  $('task-date').value = task.dateKey || selectedDateKey || todayISO();
+  $('task-start').value = task.startTime || '';
+  $('task-end').value = task.endTime || '';
+  $('task-priority').value = task.priority || 'medium';
+  $('task-category').value = task.categoryId || '';
+  $('task-notes').value = task.notes || '';
   $('task-modal-error').classList.add('hidden');
   $('task-modal').classList.remove('hidden');
   $('task-name').focus();
+}
+
+function openAddTask(initialDate = null, initialStartTime = null) {
+  editingTaskId = null;
+  fillTaskModal(t('newQuest'), { dateKey: initialDate, startTime: initialStartTime });
 }
 
 function openEditTask(task) {
   editingTaskId = task.id;
-  $('task-modal-title').textContent = 'Edit Quest';
-  $('task-name').value      = task.name || '';
-  $('task-start').value     = task.startTime || '';
-  $('task-end').value       = task.endTime || '';
-  $('task-priority').value  = task.priority || 'medium';
-  $('task-category').value  = task.categoryId || '';
-  $('task-notes').value     = task.notes || '';
-  $('task-modal-error').classList.add('hidden');
-  $('task-modal').classList.remove('hidden');
-  $('task-name').focus();
+  fillTaskModal(t('editQuest'), { ...task, dateKey: toISODate(task.dateKey) });
 }
 
 function closeTaskModal() { $('task-modal').classList.add('hidden'); }
 
 async function saveTask() {
   const name = $('task-name').value.trim();
-  if (!name) { showTaskError('Task name is required.'); return; }
-
+  if (!name) { showTaskError(t('nameRequired')); return; }
+  const taskDateISO = toISODate($('task-date').value) || selectedDateKey || todayISO();
   const payload = {
     name,
     startTime:  $('task-start').value || null,
@@ -471,121 +794,104 @@ async function saveTask() {
     priority:   $('task-priority').value,
     categoryId: $('task-category').value || null,
     notes:      $('task-notes').value.trim() || null,
-    dateKey:    todayKey(),
-    weekKey:    getWeekKey(),
-    done:       false,
+    dateKey:    taskDateISO,
+    weekKey:    getWeekKeyForDate(taskDateISO),
   };
-
-  if (editingTaskId) {
-    await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', editingTaskId), payload);
-    showToast('Quest updated!', '✏️');
-  } else {
-    payload.createdAt = serverTimestamp();
-    await addDoc(collection(db, 'users', currentUser.uid, 'tasks'), payload);
-    showToast('Quest added!', '➕');
+  const saveBtn = $('save-task-btn');
+  saveBtn.disabled = true; saveBtn.textContent = t('saving');
+  try {
+    if (editingTaskId) {
+      await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', editingTaskId), payload);
+      const idx = allTasks.findIndex(tk => tk.id === editingTaskId);
+      if (idx !== -1) allTasks[idx] = { ...allTasks[idx], ...payload };
+      showToast(t('questUpdated'), '✏️');
+    } else {
+      payload.done = false;
+      payload.createdAt = serverTimestamp();
+      const ref = await addDoc(collection(db, 'users', currentUser.uid, 'tasks'), payload);
+      if (!allTasks.some(tk => tk.id === ref.id)) allTasks.push({ id: ref.id, ...payload });
+      showToast(t('questScheduled'), '⚔️');
+    }
+    closeTaskModal();
+    selectDate(taskDateISO);
+  } catch (err) {
+    showTaskError(t('saveFailed', { msg: err.message }));
+  } finally {
+    saveBtn.disabled = false; saveBtn.textContent = t('saveQuest');
   }
-  closeTaskModal();
-}
-function showTaskError(msg) {
-  const el = $('task-modal-error'); el.textContent = msg; el.classList.remove('hidden');
 }
 
-// ──── Filters ────
-$('priority-filter').addEventListener('click', e => {
-  const chip = e.target.closest('.chip'); if (!chip) return;
-  $('priority-filter').querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-  chip.classList.add('active');
-  filterState.priority = chip.dataset.value;
-  renderTasks();
-});
-$('status-filter').addEventListener('click', e => {
-  const chip = e.target.closest('.chip'); if (!chip) return;
-  $('status-filter').querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-  chip.classList.add('active');
-  filterState.status = chip.dataset.value;
-  renderTasks();
-});
-$('category-filter').addEventListener('change', e => {
-  filterState.category = e.target.value;
-  renderTasks();
-});
+function showTaskError(msg) { $('task-modal-error').textContent = msg; $('task-modal-error').classList.remove('hidden'); }
 
-// ──── Today stats ────
-function updateTodayStats() {
-  const doneTasks = tasks.filter(t => t.done);
-  const dayXP     = doneTasks.reduce((s,t) => s + (XP_MAP[t.priority] || 0), 0);
-  const stars     = xpToStars(dayXP);
-  $('today-xp-display').textContent  = `${dayXP} XP`;
-  $('today-stars-display').textContent = renderStars(stars);
+// ──── Header & day stats ────
+function updateDayStats() {
+  if (!selectedDateKey) return;
+  const dayTasks = allTasks.filter(tk => matchesDate(tk, selectedDateKey));
+  const done = dayTasks.filter(tk => tk.done).length;
+  const xp = dayXP(selectedDateKey);
+  $('today-xp-display').textContent = `${xp} XP`;
+  $('today-stars-display').textContent = renderStars(starsFor(xp));
+  const pct = dayTasks.length ? Math.round((done / dayTasks.length) * 100) : 0;
+  $('day-progress-badge').textContent = t('questsDone', { done, total: dayTasks.length, pct });
 }
 
 function updateHeaderStats() {
-  const snap = userProfile || {};
-  $('header-xp').textContent    = `${snap.totalXP || 0} XP`;
-  $('header-stars').textContent = `${xpToStars(snap.totalXP || 0)} ⭐`;
+  const p = userProfile || {};
+  $('header-xp').textContent = `${p.totalXP || 0} XP`;
+  $('header-stars').textContent = `${starsFor(dayXP(todayISO()))} ⭐`;
+  $('header-streak').textContent = `🔥 ${p.streak || 0}`;
 }
 
 // ══════════════════════════════════════════════════════
 //  WEEKLY REVIEW
 // ══════════════════════════════════════════════════════
+const notesKey = () => getWeekKeyForDate(weekStartDate(currentWeekOffset));
+
 async function loadWeeklyNotes() {
-  const wk = getWeekKey(currentWeekOffset);
-  const ref = doc(db, 'users', currentUser.uid, 'weeklyNotes', wk);
-  const snap = await getDoc(ref);
-  weeklyNotes = snap.exists() ? snap.data() : { benefits:[], negative:[], improvements:[] };
+  try {
+    const snap = await getDoc(doc(db, 'users', currentUser.uid, 'weeklyNotes', notesKey()));
+    weeklyNotes = snap.exists() ? snap.data() : { benefits:[], negative:[], improvements:[] };
+  } catch (err) {
+    weeklyNotes = { benefits:[], negative:[], improvements:[] };
+  }
 }
 
-async function saveWeeklyNotes() {
-  const wk = getWeekKey(currentWeekOffset);
-  await setDoc(doc(db, 'users', currentUser.uid, 'weeklyNotes', wk), weeklyNotes);
-}
+const saveWeeklyNotes = () => setDoc(doc(db, 'users', currentUser.uid, 'weeklyNotes', notesKey()), weeklyNotes);
 
+let weeklyRenderToken = 0;
 async function renderWeeklyReview() {
+  if (!currentUser) return;
+  const token = ++weeklyRenderToken;
   await loadWeeklyNotes();
-  await renderWeekStats();
+  if (token !== weeklyRenderToken) return;
+  renderWeekStats();
   renderWeeklyNotesSections();
   renderBadges();
   renderDayByDay();
   renderLevelJourney();
 }
 
-async function renderWeekStats() {
-  const wk = getWeekKey(currentWeekOffset);
-  // Get week date range
-  const weekStart = getWeekStartDate(currentWeekOffset);
-  const weekEnd   = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6);
+function renderWeekStats() {
+  const days = weekDays(currentWeekOffset);
+  const first = parseISODate(days[0]), last = parseISODate(days[6]);
   $('week-range-display').textContent =
-    `${weekStart.toLocaleDateString('en-US',{month:'short',day:'numeric'})} – ${weekEnd.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`;
-
-  // Query all tasks for the week
-  const q = query(collection(db, 'users', currentUser.uid, 'tasks'), where('weekKey', '==', wk));
-  const snap = await getDocs(q);
-  const weekTasks = snap.docs.map(d => d.data());
-  const doneTasks = weekTasks.filter(t => t.done);
-  const weekXP = doneTasks.reduce((s,t) => s + (XP_MAP[t.priority] || 0), 0);
-  const weekStars = doneTasks.reduce((s,t) => s + xpToStars(XP_MAP[t.priority] || 0), 0);
-  const completionRate = weekTasks.length ? Math.round((doneTasks.length / weekTasks.length) * 100) : 0;
-  const lv = calcLevel((userProfile?.totalXP || 0));
-
-  $('week-total-xp').textContent   = weekXP;
+    `${fmtDate(first, { month: 'short', day: 'numeric' })} – ${fmtDate(last, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  const daySet = new Set(days);
+  const weekTasks = allTasks.filter(tk => daySet.has(toISODate(tk.dateKey)));
+  const done = weekTasks.filter(tk => tk.done);
+  const weekXP = days.reduce((s, d) => s + dayXP(d), 0);
+  const weekStars = days.reduce((s, d) => s + starsFor(dayXP(d)), 0);
+  const rate = weekTasks.length ? Math.round((done.length / weekTasks.length) * 100) : 0;
+  const lv = calcLevel(userProfile?.totalXP || 0);
+  $('week-total-xp').textContent = weekXP;
   $('week-total-stars').textContent = weekStars;
-  $('week-level').textContent      = `Lv ${lv.level}`;
+  $('week-level').textContent = `Lv ${lv.level}`;
   $('week-level-badge').textContent = lv.name;
-  $('week-tasks-done').textContent = doneTasks.length;
-  $('week-completion-rate').textContent = `${completionRate}% Done`;
-
-  // XP bar (max 1000 XP/week)
-  $('week-xp-bar').style.width = `${Math.min(100, (weekXP / 1000) * 100)}%`;
-
-  // Stars row
-  $('week-star-row').textContent = renderStars(Math.min(5, Math.floor(weekStars / 5)));
-}
-
-function getWeekStartDate(offset = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() - d.getDay() + offset * 7);
-  d.setHours(0,0,0,0);
-  return d;
+  $('week-tasks-done').textContent = done.length;
+  $('week-completion-rate').textContent = t('pctDone', { pct: rate });
+  const maxWeekXP = 7 * settings.stars[settings.stars.length - 1];
+  $('week-xp-bar').style.width = `${Math.min(100, (weekXP / maxWeekXP) * 100)}%`;
+  $('week-star-row').textContent = renderStars(Math.round(weekStars / 7));
 }
 
 function renderWeeklyNotesSections() {
@@ -597,238 +903,104 @@ function renderWeeklyNotesSections() {
 function renderNoteList(key, listEl, emptyEl) {
   listEl.innerHTML = '';
   const items = weeklyNotes[key] || [];
-  if (!items.length) { emptyEl.classList.remove('hidden'); return; }
-  emptyEl.classList.add('hidden');
-  const dotColorMap = { benefits:'var(--neon-green)', negative:'var(--neon-red)', improvements:'var(--neon-cyan)' };
+  emptyEl.classList.toggle('hidden', items.length > 0);
+  const dotColor = { benefits:'var(--neon-green)', negative:'var(--neon-red)', improvements:'var(--neon-cyan)' }[key];
   items.forEach((text, idx) => {
     const li = document.createElement('li');
     li.className = 'wcard-item';
-    li.innerHTML = `
-      <span class="wcard-item-dot" style="background:${dotColorMap[key]}"></span>
-      <span class="wcard-item-text">${text}</span>
-      <button class="wcard-item-del" data-key="${key}" data-idx="${idx}">✕</button>
-    `;
-    li.querySelector('.wcard-item-del').addEventListener('click', () => deleteWeeklyItem(key, idx));
+    li.innerHTML = `<span class="wcard-item-dot" style="background:${dotColor}"></span>
+      <span class="wcard-item-text">${escapeHtml(text)}</span>
+      <button class="wcard-item-del" title="${t('del')}">✕</button>`;
+    li.querySelector('.wcard-item-del').addEventListener('click', async () => {
+      weeklyNotes[key].splice(idx, 1);
+      await saveWeeklyNotes();
+      renderWeeklyNotesSections();
+    });
     listEl.appendChild(li);
   });
 }
 
-async function deleteWeeklyItem(key, idx) {
-  weeklyNotes[key].splice(idx, 1);
-  await saveWeeklyNotes();
-  renderWeeklyNotesSections();
-}
-
-// ──── Weekly item modal ────
-document.querySelectorAll('.wcard-add-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    weeklyItemSection = btn.dataset.section;
-    const titles = { benefits:'Add Benefit', negative:'Add Negative', improvements:'Add Improvement' };
-    $('weekly-item-modal-title').textContent = titles[weeklyItemSection] || 'Add Entry';
-    $('weekly-item-text').value = '';
-    $('weekly-item-modal').classList.remove('hidden');
-    $('weekly-item-text').focus();
-  });
-});
+document.querySelectorAll('.wcard-add-btn').forEach(btn => btn.addEventListener('click', () => {
+  weeklyItemSection = btn.dataset.section;
+  $('weekly-item-modal-title').textContent = t({ benefits: 'addBenefit', negative: 'addNegative', improvements: 'addImprovement' }[weeklyItemSection] || 'addEntry');
+  $('weekly-item-text').value = '';
+  $('weekly-item-modal').classList.remove('hidden');
+  $('weekly-item-text').focus();
+}));
 $('close-weekly-item-modal').addEventListener('click', () => $('weekly-item-modal').classList.add('hidden'));
 $('cancel-weekly-item').addEventListener('click', () => $('weekly-item-modal').classList.add('hidden'));
 $('save-weekly-item').addEventListener('click', async () => {
   const text = $('weekly-item-text').value.trim();
   if (!text || !weeklyItemSection) return;
-  if (!weeklyNotes[weeklyItemSection]) weeklyNotes[weeklyItemSection] = [];
-  weeklyNotes[weeklyItemSection].push(text);
+  (weeklyNotes[weeklyItemSection] ||= []).push(text);
   await saveWeeklyNotes();
   $('weekly-item-modal').classList.add('hidden');
   renderWeeklyNotesSections();
-  showToast('Entry saved!', '✅');
+  showToast(t('entrySaved'), '✅');
 });
 
-// Week nav
-$('prev-week-btn').addEventListener('click', async () => { currentWeekOffset--; await renderWeeklyReview(); });
-$('next-week-btn').addEventListener('click', async () => { currentWeekOffset++; await renderWeeklyReview(); });
+$('prev-week-btn').addEventListener('click', () => { currentWeekOffset--; renderWeeklyReview(); });
+$('next-week-btn').addEventListener('click', () => { currentWeekOffset++; renderWeeklyReview(); });
 
-// ──── Level Journey ────
 function renderLevelJourney() {
   const totalXP = userProfile?.totalXP || 0;
-  const currentLv = calcLevel(totalXP);
+  const current = calcLevel(totalXP);
+  const list = levelsList();
+  // Show a window of 6 levels around the current one
+  const startIdx = Math.max(0, Math.min(list.length - 6, current.level - 3));
   const container = $('level-journey');
   container.innerHTML = '';
-  LEVELS.slice(0, 6).forEach(lv => {
+  list.slice(startIdx, startIdx + 6).forEach(lv => {
     const div = document.createElement('div');
-    div.className = `level-row ${lv.level === currentLv.level ? 'current-level' : ''}`;
-    const reached = totalXP >= lv.xp;
-    const nextLv = LEVELS.find(l => l.level === lv.level + 1);
-    div.innerHTML = `
-      <span class="level-num">${reached ? '✅' : '🔒'} Lv${lv.level}</span>
-      <span class="level-name">${lv.name}</span>
-      <span class="level-xp-req">${lv.xp.toLocaleString()} XP</span>
-    `;
+    div.className = `level-row ${lv.level === current.level ? 'current-level' : ''}`;
+    div.innerHTML = `<span class="level-num">${totalXP >= lv.xp ? '✅' : '🔒'} Lv${lv.level}</span>
+      <span class="level-name">${escapeHtml(lv.name)}</span>
+      <span class="level-xp-req">${lv.xp.toLocaleString()} XP</span>`;
     container.appendChild(div);
   });
 }
 
-// ──── Badges ────
 function renderBadges() {
+  const sessions = store.sessions || [];
+  const p = userProfile || {};
   const stats = {
-    totalXP:       userProfile?.totalXP || 0,
-    totalTasks:    userProfile?.totalTasks || 0,
-    criticalDone:  userProfile?.criticalDone || 0,
-    streak:        userProfile?.streak || 0,
-    perfectDays:   userProfile?.perfectDays || 0,
-    level:         userProfile?.level || 1,
-    hasPartner:    userProfile?.hasPartner || false,
-    categoriesCount: userProfile?.categoriesCount || 0,
+    totalXP: p.totalXP || 0, totalTasks: p.totalTasks || 0, criticalDone: p.criticalDone || 0,
+    bestStreak: Math.max(p.bestStreak || 0, p.streak || 0), perfectDays: p.perfectDays || 0,
+    level: calcLevel(p.totalXP || 0).level, hasPartner: !!p.hasPartner,
+    categoriesCount: Math.max(p.categoriesCount || 0, categories.length),
+    focusSessions: sessions.filter(s => s.kind === 'focus').length,
+    studyHours: sessions.reduce((a, s) => a + (Number(s.minutes) || 0), 0) / 60,
   };
-  const grid = $('badges-grid'); grid.innerHTML = '';
+  const ar = getLang() === 'ar';
+  const grid = $('badges-grid');
+  grid.innerHTML = '';
   BADGES_DEF.forEach(b => {
     const unlocked = b.check(stats);
     const div = document.createElement('div');
     div.className = `badge-item ${unlocked ? 'unlocked' : 'locked'}`;
-    div.title = b.desc;
-    div.innerHTML = `
-      <span class="badge-icon">${b.icon}</span>
-      <span class="badge-name">${b.name}</span>
-      <span class="badge-desc">${b.desc}</span>
-    `;
+    div.title = ar ? b.arDesc : b.desc;
+    div.innerHTML = `<span class="badge-icon">${b.icon}</span>
+      <span class="badge-name">${ar ? b.ar : b.name}</span>
+      <span class="badge-desc">${ar ? b.arDesc : b.desc}</span>`;
     grid.appendChild(div);
   });
 }
 
-// ──── Day by Day ────
-async function renderDayByDay() {
+function renderDayByDay() {
   const container = $('days-row');
   container.innerHTML = '';
-  const wk = getWeekKey(currentWeekOffset);
-  const q = query(collection(db, 'users', currentUser.uid, 'tasks'), where('weekKey', '==', wk));
-  const snap = await getDocs(q);
-  const allWeekTasks = snap.docs.map(d => d.data());
-
-  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const start = getWeekStartDate(currentWeekOffset);
-  const todayStr = todayKey();
-
-  days.forEach((name, i) => {
-    const d = new Date(start); d.setDate(d.getDate() + i);
-    const dk = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
-    const dayTasks = allWeekTasks.filter(t => t.dateKey === dk);
-    const doneTasks = dayTasks.filter(t => t.done);
-    const dayXP = doneTasks.reduce((s,t) => s + (XP_MAP[t.priority] || 0), 0);
-    const stars = xpToStars(dayXP);
-    const isToday = dk === todayStr;
-
+  const names = dayNamesShort();
+  const todayStr = todayISO();
+  weekDays(currentWeekOffset).forEach(dk => {
+    const d = parseISODate(dk);
+    const xp = dayXP(dk);
+    const min = minutesOn(dk);
     const pill = document.createElement('div');
-    pill.className = `day-pill ${isToday ? 'today' : ''}`;
-    pill.innerHTML = `
-      <div class="day-name">${name} ${d.getDate()}</div>
-      <div class="day-stars">${renderStars(stars)}</div>
-      <div class="day-xp">${dayXP} XP</div>
-    `;
+    pill.className = `day-pill ${dk === todayStr ? 'today' : ''}`;
+    pill.innerHTML = `<div class="day-name">${names[d.getDay()]} ${d.getDate()}</div>
+      <div class="day-stars">${renderStars(starsFor(xp))}</div>
+      <div class="day-xp">${xp} XP</div>
+      <div class="day-min">${min ? '🍅 ' + t('studyMinShort', { min }) : '&nbsp;'}</div>`;
     container.appendChild(pill);
   });
 }
-
-// ══════════════════════════════════════════════════════
-//  PARTNER TAB
-// ══════════════════════════════════════════════════════
-function setupPartnerTab() {
-  const uid  = currentUser.uid;
-  const code = generateInviteCode(uid, getWeekKey());
-  $('invite-code-text').textContent = code;
-
-  // Store invite code in Firestore for lookup
-  setDoc(doc(db, 'inviteCodes', code), { uid, weekKey: getWeekKey() }, { merge: true });
-
-  // Check if already connected
-  const saved = localStorage.getItem(`partner_${uid}_${getWeekKey()}`);
-  if (saved) {
-    const pd = JSON.parse(saved);
-    loadPartnerProgress(pd.uid, pd.name);
-  }
-}
-
-$('copy-code-btn').addEventListener('click', () => {
-  navigator.clipboard.writeText($('invite-code-text').textContent)
-    .then(() => showToast('Invite code copied!', '📋'));
-});
-
-$('connect-partner-btn').addEventListener('click', async () => {
-  const code = $('partner-code-input').value.trim().toUpperCase();
-  if (!code) return;
-  $('connect-error').classList.add('hidden');
-
-  // Look up invite code
-  const ref = doc(db, 'inviteCodes', code);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) { showConnectError('Invalid invite code. Ask your partner to share theirs.'); return; }
-  const { uid: partnerUid } = snap.data();
-  if (partnerUid === currentUser.uid) { showConnectError("That's your own code!"); return; }
-
-  // Load partner profile
-  const pSnap = await getDoc(doc(db, 'users', partnerUid));
-  if (!pSnap.exists()) { showConnectError('Partner account not found.'); return; }
-  const pData = pSnap.data();
-
-  // Save connection locally
-  const weekKey = getWeekKey();
-  localStorage.setItem(`partner_${currentUser.uid}_${weekKey}`, JSON.stringify({ uid: partnerUid, name: pData.displayName }));
-  await updateDoc(doc(db, 'users', currentUser.uid), { hasPartner: true });
-  userProfile = { ...userProfile, hasPartner: true };
-
-  showToast(`Connected with ${pData.displayName}!`, '🤝');
-  loadPartnerProgress(partnerUid, pData.displayName);
-});
-
-function showConnectError(msg) {
-  const el = $('connect-error'); el.textContent = msg; el.classList.remove('hidden');
-}
-
-async function loadPartnerProgress(partnerUid, partnerName) {
-  const pSnap = await getDoc(doc(db, 'users', partnerUid));
-  if (!pSnap.exists()) return;
-  const pd = pSnap.data();
-
-  // Get partner's week tasks
-  const wk = getWeekKey();
-  const q = query(collection(db, 'users', partnerUid, 'tasks'), where('weekKey', '==', wk));
-  const tSnap = await getDocs(q);
-  const pTasks = tSnap.docs.map(d => d.data());
-  const pDone = pTasks.filter(t => t.done);
-  const pWeekXP = pDone.reduce((s,t) => s + (XP_MAP[t.priority] || 0), 0);
-  const pLevel = calcLevel(pd.totalXP || 0);
-
-  // Show partner section
-  $('partner-progress-section').classList.remove('hidden');
-  const initials = (partnerName || 'P').slice(0,2).toUpperCase();
-  $('partner-avatar').textContent = initials;
-  $('partner-name').textContent = partnerName;
-  $('partner-level-label').textContent = `Level ${pLevel.level} — ${pLevel.name}`;
-  $('partner-xp').textContent   = pWeekXP;
-  $('partner-stars').textContent = xpToStars(pWeekXP);
-  $('partner-tasks').textContent = pDone.length;
-  $('partner-level').textContent = `Lv ${pLevel.level}`;
-
-  // H2H
-  const myXP = (userProfile?.totalXP || 0);
-  const total = myXP + pWeekXP || 1;
-  $('h2h-you-name').textContent     = currentUser.displayName?.split(' ')[0] || 'You';
-  $('h2h-partner-name').textContent = partnerName.split(' ')[0];
-  $('h2h-you-xp').textContent       = myXP;
-  $('h2h-partner-xp').textContent   = pWeekXP;
-  $('h2h-you-bar').style.width      = `${(myXP / total) * 100}%`;
-  $('h2h-partner-bar').style.width  = `${(pWeekXP / total) * 100}%`;
-
-  // Real-time updates
-  if (partnerUnsub) partnerUnsub();
-  partnerUnsub = onSnapshot(doc(db, 'users', partnerUid), snap => {
-    if (snap.exists()) loadPartnerProgress(partnerUid, partnerName);
-  });
-}
-
-$('disconnect-partner-btn').addEventListener('click', () => {
-  const weekKey = getWeekKey();
-  localStorage.removeItem(`partner_${currentUser.uid}_${weekKey}`);
-  if (partnerUnsub) { partnerUnsub(); partnerUnsub = null; }
-  $('partner-progress-section').classList.add('hidden');
-  $('partner-code-input').value = '';
-  showToast('Disconnected from partner.', '👋');
-});

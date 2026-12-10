@@ -1,5 +1,8 @@
 # WeeklyQuest — Setup Guide
 
+> ⚠️ **Upgrading an existing deployment?** Publish the new `firestore.rules` (Step 4) **before** using the new version.
+> The new partner system stores the link in Firestore, so partners connected with the old version must reconnect once (enter the invite code again).
+
 ## 🚀 Getting Started
 
 ### Step 1: Create a Firebase Project
@@ -78,49 +81,43 @@ Then visit `http://localhost:8080`
 
 ## 🎮 Features Overview
 
+Everything below that has a number (XP, timer lengths, streak rules, reminders…) can be changed in **⚙️ Settings** (avatar menu).
+
 ### Tab 1 — Schedule
-- ✅ Add tasks with start/end time, priority & category
-- ✅ Custom categories with color picker
-- ✅ Filter by priority, category, or status
-- ✅ Check off tasks to earn XP
-- ✅ XP converts to ⭐ stars at the end of the day
+- Tasks with date, start/end time, priority, subject and notes — as a table, hourly timetable, or cards
+- ▶ on a task starts a focus session for it; minutes studied show on the task
+- **Exam boost:** if a subject has an exam soon, its tasks move up one priority level (and become Critical when the exam is very close). Days are configurable.
+- XP per priority is configurable (defaults 10 / 25 / 50 / 100). A finished task keeps the XP it earned, even if you change settings later.
 
-**XP Values:**
-| Priority | XP |
-|---|---|
-| 🟢 Low | 10 XP |
-| 🟡 Medium | 25 XP |
-| 🟠 High | 50 XP |
-| 🔴 Critical | 100 XP |
+### Tab 2 — Study 🍅
+- **Focus timer (Pomodoro):** focus / short break / long break, session dots, auto-start options, sound, XP per session. Keeps running across page reloads.
+- Linked to a subject and a task, so the stats know what you studied
+- **Log time manually** for study done away from the app
+- **Daily goal** progress bar
+- **Streak 🔥:** a day counts if you finish N tasks *or* study M minutes (both configurable). **Freezes** forgive missed days each week.
+- **Exams countdown:** "3 days left", coloured by urgency
+- **Subjects this week:** hours studied vs. each subject's weekly target (set in 📚 Subjects)
 
-**Stars System:**
-| XP Earned | Stars |
-|---|---|
-| 10+ | ⭐☆☆☆☆ |
-| 50+ | ⭐⭐☆☆☆ |
-| 100+ | ⭐⭐⭐☆☆ |
-| 200+ | ⭐⭐⭐⭐☆ |
-| 300+ | ⭐⭐⭐⭐⭐ |
+### Tab 3 — Week Review
+- Weekly XP (tasks + focus sessions), stars, level, completion rate
+- Benefits / Negative / Improvements notes, level progression, badges, day-by-day XP and study minutes
 
----
+### Tab 4 — Stats 📊
+- Study minutes per day (with table view), minutes per subject, best focus hour, and a GitHub-style heatmap (12 / 26 / 52 weeks)
 
-### Tab 2 — Week Review
-- 📊 Total XP, Stars, Level, and completion rate for the week
-- 🌟 Benefits Gained section (manually add)
-- ⚠️ Negative Feedback section (manually add)
-- 🏆 Level Progression tracker (Lv 1–10)
-- 📈 How I Improved section (manually add)
-- 🎖️ 12 Achievement Badges (auto-unlocked based on progress)
-- 📅 Day-by-day breakdown with stars and XP
+### Tab 5 — Partner 🤝
+- Weekly invite code; connecting links **both** of you (each sees the other)
+- Partner's week XP, stars, tasks, study hours, streak, and **🟢 studying now** status (can be turned off)
+- **👊 Nudge** your partner (cooldown configurable; they can disable receiving nudges)
+- **🏁 Weekly challenge:** set your own target (hours, XP or tasks); your partner sees your progress
+- Only connected partners can read your profile, tasks and study sessions. Subjects, exams and notes stay private.
 
----
+### 🔔 Notifications
+Enable from the avatar menu. Reminders for tasks starting soon, a daily study reminder, exam countdown days, timer end, and nudges.
+They work while WeeklyQuest is open (a browser tab or the installed app) — there is no push server.
 
-### Tab 3 — Partner
-- 🔑 Auto-generated weekly invite code (resets each week)
-- 🔗 Enter a partner's code to connect
-- 📊 See their XP, stars, tasks done, and level
-- ⚔️ Head-to-head XP comparison bar
-- 🔴 Real-time updates when partner completes tasks
+### 🌐 Arabic
+Switch language from the avatar menu, the login screen, or Settings. The whole layout flips right-to-left.
 
 ---
 
@@ -134,25 +131,36 @@ Then visit `http://localhost:8080`
 | 🔥 Critical Hit | Complete a Critical task |
 | 🌟 On Fire | 3-day streak |
 | 💫 Week Warrior | 7-day streak |
+| 🌙 Unstoppable | 30-day streak |
 | ⚡ Energized | Earn 500 XP total |
 | 🌩️ Thunder Lord | Earn 5000 XP total |
 | 🏆 Perfect Day | Complete all tasks in a day |
+| 🍅 Focused | Finish a focus session |
+| 📖 Bookworm | Study 10 hours |
+| 🧠 Scholar | Study 50 hours |
 | 👑 Royalty | Reach Level 5 |
 | 🤝 Accountable | Connect with a partner |
-| 🏷️ Organizer | Create 3 categories |
+| 🏷️ Organizer | Create 3 subjects |
 
 ---
 
 ## 📁 File Structure
 
 ```
-Weekly Tracker/
-├── index.html              # Main app
-├── css/
-│   └── style.css           # Styling (glassmorphism, dark mode)
+├── index.html              # Main page
+├── sw.js                   # Service worker (notifications on phones, installable app)
+├── manifest.json, icon.svg # PWA metadata
+├── css/style.css           # Styling (themes, glassmorphism, RTL)
 ├── js/
 │   ├── firebase-config.js  # 🔑 Your Firebase config goes here
-│   └── app.js              # All app logic
+│   ├── app.js              # Auth, schedule, subjects, week review, wiring
+│   ├── settings.js         # All configurable values + Settings window
+│   ├── i18n.js             # English / Arabic text
+│   ├── study.js            # Focus timer, exams, streak, subject targets
+│   ├── stats.js            # Charts
+│   ├── partner.js          # Partner link, nudges, challenge
+│   ├── notify.js           # Notifications and reminders
+│   ├── dates.js, store.js  # Shared helpers
 ├── firestore.rules         # Security rules for Firestore
 └── SETUP.md                # This file
 ```

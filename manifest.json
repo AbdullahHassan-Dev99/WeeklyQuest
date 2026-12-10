@@ -1,0 +1,13 @@
+{
+  "name": "WeeklyQuest - Study, Focus, Level Up",
+  "short_name": "WeeklyQuest",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080b18",
+  "theme_color": "#7c3aed",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

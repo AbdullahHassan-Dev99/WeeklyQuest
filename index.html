@@ -2,13 +2,29 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WeeklyQuest — Track. Level Up. Conquer.</title>
-  <meta name="description" content="A gamified weekly task tracker with XP, stars, achievements, and partner progress sharing." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>WeeklyQuest</title>
+  <meta name="description" content="A gamified study tracker with focus timer, exams countdown, XP, streaks and partner accountability." />
+  <meta name="theme-color" content="#080b18" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="WeeklyQuest" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
+  <script>
+    // Apply saved language/theme before first paint to avoid a flash
+    (function () {
+      var l = localStorage.getItem('wq_lang') || 'en';
+      document.documentElement.lang = l;
+      document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+      document.documentElement.dataset.theme = localStorage.getItem('wq_theme') || 'cosmic';
+    })();
+  </script>
 </head>
 <body>
 
@@ -19,47 +35,62 @@
       <div class="orb orb-2"></div>
       <div class="orb orb-3"></div>
     </div>
+    <button id="auth-lang-btn" class="btn btn-outline btn-sm auth-lang-btn" data-i18n="language">العربية</button>
     <div class="auth-card glass">
       <div class="auth-logo">
         <span class="logo-icon">⚔️</span>
         <h1 class="logo-text">WeeklyQuest</h1>
-        <p class="logo-sub">Track. Level Up. Conquer.</p>
+        <p class="logo-sub" data-i18n="tagline">Track. Level Up. Conquer.</p>
       </div>
 
-      <!-- Login Form -->
       <div id="login-form" class="auth-form active">
-        <h2 class="form-title">Welcome Back</h2>
+        <h2 class="form-title" data-i18n="welcomeBack">Welcome Back</h2>
         <div class="input-group">
-          <label for="login-email">Email</label>
-          <input type="email" id="login-email" placeholder="you@example.com" autocomplete="email" />
+          <label for="login-email" data-i18n="email">Email</label>
+          <input type="email" id="login-email" placeholder="you@example.com" autocomplete="email" dir="ltr" />
         </div>
         <div class="input-group">
-          <label for="login-password">Password</label>
-          <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" />
+          <div class="label-row">
+            <label for="login-password" data-i18n="password">Password</label>
+            <button type="button" id="go-forgot" class="link" data-i18n="forgotPassword">Forgot password?</button>
+          </div>
+          <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" dir="ltr" />
         </div>
         <div id="login-error" class="auth-error hidden"></div>
-        <button id="login-btn" class="btn btn-primary btn-full">Login</button>
-        <p class="auth-switch">No account? <span id="go-register" class="link">Create one</span></p>
+        <button id="login-btn" class="btn btn-primary btn-full" data-i18n="login">Login</button>
+        <p class="auth-switch"><span data-i18n="noAccount">No account?</span> <button type="button" id="go-register" class="link" data-i18n="createOne">Create one</button></p>
       </div>
 
-      <!-- Register Form -->
+      <div id="forgot-form" class="auth-form">
+        <h2 class="form-title" data-i18n="resetPassword">Reset Password</h2>
+        <p class="form-desc" data-i18n="resetDesc">Enter your email and we'll send you a link to reset your password.</p>
+        <div class="input-group">
+          <label for="forgot-email" data-i18n="email">Email</label>
+          <input type="email" id="forgot-email" placeholder="you@example.com" autocomplete="email" dir="ltr" />
+        </div>
+        <div id="forgot-error" class="auth-error hidden"></div>
+        <div id="forgot-success" class="auth-success hidden"></div>
+        <button id="forgot-btn" class="btn btn-primary btn-full" data-i18n="sendResetLink">Send Reset Link</button>
+        <p class="auth-switch"><span data-i18n="rememberPassword">Remember your password?</span> <button type="button" id="go-login-from-forgot" class="link" data-i18n="backToLogin">Back to Login</button></p>
+      </div>
+
       <div id="register-form" class="auth-form">
-        <h2 class="form-title">Create Account</h2>
+        <h2 class="form-title" data-i18n="createAccount">Create Account</h2>
         <div class="input-group">
-          <label for="reg-name">Display Name</label>
-          <input type="text" id="reg-name" placeholder="e.g. Alex the Conqueror" autocomplete="name" />
+          <label for="reg-name" data-i18n="displayName">Display Name</label>
+          <input type="text" id="reg-name" data-i18n-ph="namePh" placeholder="e.g. Alex the Conqueror" autocomplete="name" />
         </div>
         <div class="input-group">
-          <label for="reg-email">Email</label>
-          <input type="email" id="reg-email" placeholder="you@example.com" autocomplete="email" />
+          <label for="reg-email" data-i18n="email">Email</label>
+          <input type="email" id="reg-email" placeholder="you@example.com" autocomplete="email" dir="ltr" />
         </div>
         <div class="input-group">
-          <label for="reg-password">Password</label>
-          <input type="password" id="reg-password" placeholder="Min. 6 characters" autocomplete="new-password" />
+          <label for="reg-password" data-i18n="password">Password</label>
+          <input type="password" id="reg-password" data-i18n-ph="passPh" placeholder="Min. 6 characters" autocomplete="new-password" dir="ltr" />
         </div>
         <div id="reg-error" class="auth-error hidden"></div>
-        <button id="register-btn" class="btn btn-primary btn-full">Create Account</button>
-        <p class="auth-switch">Have an account? <span id="go-login" class="link">Login</span></p>
+        <button id="register-btn" class="btn btn-primary btn-full" data-i18n="createAccount">Create Account</button>
+        <p class="auth-switch"><span data-i18n="haveAccount">Have an account?</span> <button type="button" id="go-login" class="link" data-i18n="login">Login</button></p>
       </div>
     </div>
   </div>
@@ -67,7 +98,6 @@
   <!-- ──────────────── MAIN APP ──────────────── -->
   <div id="app" class="app hidden">
 
-    <!-- Top Bar -->
     <header class="topbar glass">
       <div class="topbar-left">
         <span class="logo-icon-sm">⚔️</span>
@@ -75,63 +105,39 @@
       </div>
       <div class="topbar-center">
         <nav class="tab-nav">
-          <button class="tab-btn active" data-tab="schedule" id="tab-schedule">
-            <span class="tab-icon">📋</span>
-            <span>Schedule</span>
-          </button>
-          <button class="tab-btn" data-tab="weekly" id="tab-weekly">
-            <span class="tab-icon">🗓️</span>
-            <span>Week Review</span>
-          </button>
-          <button class="tab-btn" data-tab="partner" id="tab-partner">
-            <span class="tab-icon">🤝</span>
-            <span>Partner</span>
-          </button>
+          <button class="tab-btn active" data-tab="schedule" id="tab-schedule"><span class="tab-icon">📋</span><span data-i18n="tabSchedule">Schedule</span></button>
+          <button class="tab-btn" data-tab="study" id="tab-study"><span class="tab-icon">🍅</span><span data-i18n="tabStudy">Study</span></button>
+          <button class="tab-btn" data-tab="weekly" id="tab-weekly"><span class="tab-icon">🗓️</span><span data-i18n="tabWeekly">Week Review</span></button>
+          <button class="tab-btn" data-tab="stats" id="tab-stats"><span class="tab-icon">📊</span><span data-i18n="tabStats">Stats</span></button>
+          <button class="tab-btn" data-tab="partner" id="tab-partner"><span class="tab-icon">🤝</span><span data-i18n="tabPartner">Partner</span></button>
         </nav>
       </div>
       <div class="topbar-right">
-        <div class="user-xp-pill">
-          <span class="xp-icon">⚡</span>
-          <span id="header-xp">0 XP</span>
-        </div>
-        <div class="user-stars-pill">
-          <span id="header-stars">0 ⭐</span>
-        </div>
-        <!-- Theme Picker -->
+        <button id="timer-pill" class="timer-pill hidden">🎯 25:00</button>
+        <div class="user-streak-pill" data-i18n-title="streakTitle" title="Day streak"><span id="header-streak">🔥 0</span></div>
+        <div class="user-xp-pill"><span class="xp-icon">⚡</span><span id="header-xp">0 XP</span></div>
+        <div class="user-stars-pill"><span id="header-stars">0 ⭐</span></div>
         <div class="theme-picker-wrap">
-          <button class="theme-btn" id="theme-toggle-btn" title="Change Theme"></button>
+          <button class="theme-btn" id="theme-toggle-btn" data-i18n-title="chooseTheme" title="Change Theme"></button>
           <div id="theme-dropdown" class="theme-dropdown hidden">
-            <h4>🎨 Choose Theme</h4>
-            <div class="theme-option" data-theme="cosmic">
-              <span class="theme-swatch" style="background:linear-gradient(135deg,#7c3aed,#22d3ee)"></span>
-              <span class="theme-label">🌌 Cosmic</span>
-            </div>
-            <div class="theme-option" data-theme="ember">
-              <span class="theme-swatch" style="background:linear-gradient(135deg,#ea580c,#fbbf24)"></span>
-              <span class="theme-label">🔥 Ember</span>
-            </div>
-            <div class="theme-option" data-theme="ocean">
-              <span class="theme-swatch" style="background:linear-gradient(135deg,#0891b2,#34d399)"></span>
-              <span class="theme-label">🌊 Ocean</span>
-            </div>
-            <div class="theme-option" data-theme="rose">
-              <span class="theme-swatch" style="background:linear-gradient(135deg,#db2777,#fbbf24)"></span>
-              <span class="theme-label">🌹 Rose Gold</span>
-            </div>
-            <div class="theme-option" data-theme="matrix">
-              <span class="theme-swatch" style="background:linear-gradient(135deg,#16a34a,#86efac)"></span>
-              <span class="theme-label">💻 Matrix</span>
-            </div>
+            <h4 data-i18n="chooseTheme">🎨 Choose Theme</h4>
+            <div class="theme-option" data-theme="cosmic"><span class="theme-swatch" style="background:linear-gradient(135deg,#7c3aed,#22d3ee)"></span><span class="theme-label">🌌 Cosmic</span></div>
+            <div class="theme-option" data-theme="ember"><span class="theme-swatch" style="background:linear-gradient(135deg,#ea580c,#fbbf24)"></span><span class="theme-label">🔥 Ember</span></div>
+            <div class="theme-option" data-theme="ocean"><span class="theme-swatch" style="background:linear-gradient(135deg,#0891b2,#34d399)"></span><span class="theme-label">🌊 Ocean</span></div>
+            <div class="theme-option" data-theme="rose"><span class="theme-swatch" style="background:linear-gradient(135deg,#db2777,#fbbf24)"></span><span class="theme-label">🌹 Rose Gold</span></div>
+            <div class="theme-option" data-theme="matrix"><span class="theme-swatch" style="background:linear-gradient(135deg,#16a34a,#86efac)"></span><span class="theme-label">💻 Matrix</span></div>
           </div>
         </div>
-        <div class="user-avatar" id="user-avatar-btn">
-          <span id="user-initials">?</span>
-        </div>
+        <div class="user-avatar" id="user-avatar-btn"><span id="user-initials">?</span></div>
         <div id="user-dropdown" class="user-dropdown glass hidden">
           <p id="dropdown-name" class="dropdown-name"></p>
           <p id="dropdown-email" class="dropdown-email"></p>
           <hr class="dropdown-divider" />
-          <button id="logout-btn" class="dropdown-item danger">🚪 Logout</button>
+          <button id="settings-btn" class="dropdown-item">⚙️ <span data-i18n="settings">Settings</span></button>
+          <button id="lang-btn" class="dropdown-item">🌐 <span data-i18n="language">العربية</span></button>
+          <button id="notif-btn" class="dropdown-item">🔔 <span data-i18n="enableNotifs">Enable notifications</span></button>
+          <hr class="dropdown-divider" />
+          <button id="logout-btn" class="dropdown-item danger">🚪 <span data-i18n="logout">Logout</span></button>
         </div>
       </div>
     </header>
@@ -140,251 +146,402 @@
     <section id="tab-schedule-panel" class="tab-panel active">
       <div class="panel-header">
         <div class="panel-title-group">
-          <h2 class="panel-title">Today's Quest Board</h2>
-          <p class="panel-date" id="today-date"></p>
+          <h2 class="panel-title" data-i18n="dailySchedule">📅 Daily Schedule</h2>
+          <div class="schedule-date-sub">
+            <span class="panel-date" id="today-date"></span>
+            <div class="date-jump-wrap">
+              <label for="date-jump-input" class="date-jump-label" data-i18n="pickDate">🗓️ Pick Date</label>
+              <input type="date" id="date-jump-input" class="date-jump-input" />
+            </div>
+          </div>
         </div>
         <div class="panel-actions">
           <div class="day-xp-display">
-            <span>Today: </span>
+            <span data-i18n="todayLabel">Today:</span>
             <span id="today-xp-display">0 XP</span>
             <span id="today-stars-display" class="stars-display">☆☆☆☆☆</span>
           </div>
-          <button class="btn btn-primary" id="open-add-task">+ Add Task</button>
-          <button class="btn btn-outline" id="manage-categories-btn">🏷️ Categories</button>
+          <div id="day-progress-badge" class="day-progress-badge">0/0</div>
+          <button class="btn btn-primary" id="open-add-task" data-i18n="addTask">+ Add Task</button>
+          <button class="btn btn-outline" id="manage-categories-btn" data-i18n="subjects">📚 Subjects</button>
         </div>
       </div>
 
-      <!-- Day Navigator -->
-      <div class="day-nav">
-        <button class="day-nav-btn" id="prev-day-btn">← Prev</button>
-        <div class="day-nav-center">
-          <strong id="nav-day-label">Today</strong>
-          <span class="nav-date" id="nav-day-date"></span>
+      <div class="schedule-nav-card glass">
+        <div class="schedule-nav-header">
+          <button class="day-nav-btn" id="prev-day-btn" data-i18n="prev">← Prev</button>
+          <div class="day-nav-center">
+            <strong id="nav-day-label">Today</strong>
+            <span class="nav-date" id="nav-day-date"></span>
+          </div>
+          <button class="day-nav-btn today-btn" id="go-today-btn" data-i18n="today">Today</button>
+          <button class="day-nav-btn" id="next-day-btn" data-i18n="next">Next →</button>
         </div>
-        <button class="day-nav-btn today-btn" id="go-today-btn">Today</button>
-        <button class="day-nav-btn" id="next-day-btn">Next →</button>
+        <div class="week-strip-container" id="week-strip-container"></div>
       </div>
 
-      <!-- Filter Bar -->
-      <div class="filter-bar glass">
+      <div class="schedule-toolbar glass">
+        <div class="view-switch-group">
+          <button class="view-switch-btn active" data-view="table"><span>📋</span> <span data-i18n="viewTable">Schedule Table</span></button>
+          <button class="view-switch-btn" data-view="timetable"><span>⏰</span> <span data-i18n="viewTimetable">Hourly Timetable</span></button>
+          <button class="view-switch-btn" data-view="cards"><span>🗂️</span> <span data-i18n="viewCards">Cards View</span></button>
+        </div>
+        <div class="toolbar-divider"></div>
         <div class="filter-group">
-          <label class="filter-label">Priority:</label>
+          <label class="filter-label" data-i18n="priority">Priority:</label>
           <div class="filter-chips" id="priority-filter">
-            <button class="chip active" data-value="all">All</button>
-            <button class="chip" data-value="critical">🔴 Critical</button>
-            <button class="chip" data-value="high">🟠 High</button>
-            <button class="chip" data-value="medium">🟡 Medium</button>
-            <button class="chip" data-value="low">🟢 Low</button>
+            <button class="chip active" data-value="all" data-i18n="all">All</button>
+            <button class="chip" data-value="critical" data-i18n="critical">🔴 Critical</button>
+            <button class="chip" data-value="high" data-i18n="high">🟠 High</button>
+            <button class="chip" data-value="medium" data-i18n="medium">🟡 Medium</button>
+            <button class="chip" data-value="low" data-i18n="low">🟢 Low</button>
           </div>
         </div>
         <div class="filter-group">
-          <label class="filter-label">Category:</label>
-          <select id="category-filter" class="select-field">
-            <option value="all">All Categories</option>
-          </select>
+          <label class="filter-label" for="category-filter" data-i18n="subjectLbl">Subject:</label>
+          <select id="category-filter" class="select-field"><option value="all">All Subjects</option></select>
         </div>
         <div class="filter-group">
-          <label class="filter-label">Status:</label>
+          <label class="filter-label" data-i18n="status">Status:</label>
           <div class="filter-chips" id="status-filter">
-            <button class="chip active" data-value="all">All</button>
-            <button class="chip" data-value="pending">Pending</button>
-            <button class="chip" data-value="done">Done</button>
+            <button class="chip active" data-value="all" data-i18n="all">All</button>
+            <button class="chip" data-value="pending" data-i18n="pending">Pending</button>
+            <button class="chip" data-value="done" data-i18n="done">Done</button>
           </div>
         </div>
       </div>
 
-      <!-- Task List -->
-      <div class="task-list" id="task-list">
-        <div class="empty-state" id="tasks-empty">
-          <div class="empty-icon">🗡️</div>
-          <p>No quests yet. Add your first task to begin your journey!</p>
+      <div id="view-schedule-table-container" class="schedule-view-section">
+        <div class="table-container glass">
+          <div class="table-responsive">
+            <table class="schedule-table">
+              <thead>
+                <tr>
+                  <th class="col-time" data-i18n="thTime">⏰ Time</th>
+                  <th class="col-quest" data-i18n="thQuest">⚔️ Quest & Notes</th>
+                  <th class="col-cat" data-i18n="thSubject">📚 Subject</th>
+                  <th class="col-prio" data-i18n="thPrio">⚡ Priority / XP</th>
+                  <th class="col-status" data-i18n="thStatus">📊 Status</th>
+                  <th class="col-actions" data-i18n="thActions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="schedule-table-tbody"></tbody>
+            </table>
+          </div>
+          <div class="empty-state" id="table-empty">
+            <div class="empty-icon">📅</div>
+            <p data-i18n="noQuestsDay">No quests scheduled for this day.</p>
+            <button class="btn btn-primary btn-sm" id="table-add-first-btn" style="margin-top:12px" data-i18n="addQuestDay">+ Add Quest for This Day</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="view-timetable-container" class="schedule-view-section hidden">
+        <div id="untimed-quests-box" class="untimed-box glass hidden">
+          <div class="untimed-header">
+            <span data-i18n="untimed">📌 Anytime / Untimed Quests</span>
+            <span class="untimed-badge" id="untimed-count">0</span>
+          </div>
+          <div class="untimed-list" id="untimed-list"></div>
+        </div>
+        <div class="timetable-grid glass" id="timetable-grid"></div>
+      </div>
+
+      <div id="view-cards-container" class="schedule-view-section hidden">
+        <div class="task-list" id="task-list">
+          <div class="empty-state" id="tasks-empty">
+            <div class="empty-icon">🗡️</div>
+            <p data-i18n="noQuests">No quests yet. Add your first task to begin your journey!</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ──── TAB 2: WEEKLY REVIEW ──── -->
-    <section id="tab-weekly-panel" class="tab-panel">
+    <!-- ──── TAB 2: STUDY ──── -->
+    <section id="tab-study-panel" class="tab-panel">
       <div class="panel-header">
         <div class="panel-title-group">
-          <h2 class="panel-title">Week in Review</h2>
-          <p class="panel-date" id="week-range-display"></p>
-        </div>
-        <div class="panel-actions">
-          <button class="btn btn-outline" id="prev-week-btn">← Prev</button>
-          <button class="btn btn-outline" id="next-week-btn">Next →</button>
+          <h2 class="panel-title" data-i18n="studyZone">📚 Study Zone</h2>
+          <p class="panel-sub" data-i18n="studySub">Focus, exams and subjects in one place.</p>
         </div>
       </div>
 
-      <!-- XP & Stars Progress Banner -->
+      <div class="study-layout">
+        <div class="timer-card glass" id="timer-card" data-mode="focus">
+          <div class="timer-modes">
+            <button class="timer-mode active" data-mode="focus" data-i18n="modeFocus">🎯 Focus</button>
+            <button class="timer-mode" data-mode="short" data-i18n="modeShort">☕ Short break</button>
+            <button class="timer-mode" data-mode="long" data-i18n="modeLong">🌴 Long break</button>
+          </div>
+          <div class="timer-time" id="timer-time" dir="ltr">25:00</div>
+          <div class="timer-track"><div class="timer-progress" id="timer-progress"></div></div>
+          <div class="timer-cycle" id="timer-cycle"></div>
+          <div class="form-row timer-selects">
+            <select id="timer-subject" class="select-field" aria-label="Subject"></select>
+            <select id="timer-task" class="select-field" aria-label="Task"></select>
+          </div>
+          <div class="timer-buttons">
+            <button class="btn btn-primary" id="timer-start" data-i18n="start">▶ Start</button>
+            <button class="btn btn-outline" id="timer-reset" data-i18n="reset">↺ Reset</button>
+            <button class="btn btn-outline" id="timer-skip" data-i18n="skip">⏭ Skip</button>
+          </div>
+          <div class="today-study">
+            <div class="today-study-text" id="today-study-text"></div>
+            <div class="xp-bar-wrap"><div class="xp-bar" id="today-study-bar"></div></div>
+          </div>
+          <details class="manual-log">
+            <summary data-i18n="logManual">✍️ Log study time manually</summary>
+            <div class="manual-log-row">
+              <input type="number" id="log-minutes" min="1" max="1440" data-i18n-ph="minutesPh" placeholder="Minutes" class="select-field" />
+              <select id="log-subject" class="select-field" aria-label="Subject"></select>
+              <button class="btn btn-primary btn-sm" id="log-btn" data-i18n="log">Log</button>
+            </div>
+          </details>
+        </div>
+
+        <div class="streak-card glass">
+          <div class="streak-flame">🔥</div>
+          <div class="streak-num" id="streak-num">0</div>
+          <div class="streak-label" data-i18n="streakDays">day streak</div>
+          <div class="streak-best" id="streak-best"></div>
+          <div class="streak-freezes" id="streak-freezes"></div>
+          <div class="streak-today" id="streak-today"></div>
+        </div>
+      </div>
+
+      <div class="study-grid">
+        <div class="weekly-card glass">
+          <div class="wcard-header">
+            <h3 data-i18n="exams">📝 Exams</h3>
+            <label class="set-check small"><input type="checkbox" id="show-past-exams" /> <span data-i18n="showPast">Show past exams</span></label>
+            <button class="btn btn-primary btn-sm" id="add-exam-btn" data-i18n="addExam">+ Add Exam</button>
+          </div>
+          <div class="exam-list" id="exam-list"></div>
+          <div class="wcard-empty" id="exams-empty" data-i18n="noExams">No upcoming exams.</div>
+        </div>
+
+        <div class="weekly-card glass">
+          <div class="wcard-header">
+            <h3 data-i18n="subjectsWeek">📚 Subjects this week</h3>
+            <button class="btn btn-outline btn-sm" id="study-subjects-btn" data-i18n="subjects">📚 Subjects</button>
+          </div>
+          <div class="subject-progress" id="subject-progress"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ──── TAB 3: WEEKLY REVIEW ──── -->
+    <section id="tab-weekly-panel" class="tab-panel">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h2 class="panel-title" data-i18n="weekInReview">Week in Review</h2>
+          <p class="panel-date" id="week-range-display"></p>
+        </div>
+        <div class="panel-actions">
+          <button class="btn btn-outline" id="prev-week-btn" data-i18n="prev">← Prev</button>
+          <button class="btn btn-outline" id="next-week-btn" data-i18n="next">Next →</button>
+        </div>
+      </div>
+
       <div class="weekly-banner glass">
         <div class="weekly-stat">
           <div class="stat-value" id="week-total-xp">0</div>
-          <div class="stat-label">Total XP</div>
+          <div class="stat-label" data-i18n="totalXp">Total XP</div>
           <div class="xp-bar-wrap"><div class="xp-bar" id="week-xp-bar"></div></div>
         </div>
         <div class="weekly-stat">
           <div class="stat-value" id="week-total-stars">0</div>
-          <div class="stat-label">Stars Earned</div>
+          <div class="stat-label" data-i18n="starsEarned">Stars Earned</div>
           <div class="star-row" id="week-star-row"></div>
         </div>
         <div class="weekly-stat">
           <div class="stat-value level-display" id="week-level">Lv 1</div>
-          <div class="stat-label">Current Level</div>
+          <div class="stat-label" data-i18n="currentLevel">Current Level</div>
           <div class="level-badge" id="week-level-badge">Novice</div>
         </div>
         <div class="weekly-stat">
           <div class="stat-value" id="week-tasks-done">0</div>
-          <div class="stat-label">Tasks Completed</div>
+          <div class="stat-label" data-i18n="tasksCompleted">Tasks Completed</div>
           <div class="completion-rate" id="week-completion-rate">0%</div>
         </div>
       </div>
 
-      <!-- 4 Sections Grid -->
       <div class="weekly-grid">
-        <!-- Section 1: Benefits -->
-        <div class="weekly-card glass" id="card-benefits">
-          <div class="wcard-header">
-            <span class="wcard-icon">🌟</span>
-            <h3>Benefits Gained</h3>
-            <button class="wcard-add-btn" data-section="benefits" title="Add benefit">+</button>
-          </div>
+        <div class="weekly-card glass">
+          <div class="wcard-header"><span class="wcard-icon">🌟</span><h3 data-i18n="benefits">Benefits Gained</h3>
+            <button class="wcard-add-btn" data-section="benefits" data-i18n-title="addBenefit">+</button></div>
           <ul class="wcard-list" id="benefits-list"></ul>
-          <div class="wcard-empty hidden" id="benefits-empty">No benefits recorded yet.</div>
+          <div class="wcard-empty hidden" id="benefits-empty" data-i18n="noBenefits">No benefits recorded yet.</div>
         </div>
-
-        <!-- Section 2: Negative Feed -->
-        <div class="weekly-card glass" id="card-negative">
-          <div class="wcard-header">
-            <span class="wcard-icon">⚠️</span>
-            <h3>Negative Feedback</h3>
-            <button class="wcard-add-btn" data-section="negative" title="Add negative">+</button>
-          </div>
+        <div class="weekly-card glass">
+          <div class="wcard-header"><span class="wcard-icon">⚠️</span><h3 data-i18n="negative">Negative Feedback</h3>
+            <button class="wcard-add-btn" data-section="negative" data-i18n-title="addNegative">+</button></div>
           <ul class="wcard-list" id="negative-list"></ul>
-          <div class="wcard-empty hidden" id="negative-empty">Nothing negative noted.</div>
+          <div class="wcard-empty hidden" id="negative-empty" data-i18n="noNegative">Nothing negative noted.</div>
         </div>
-
-        <!-- Section 3: Level Reached -->
-        <div class="weekly-card glass" id="card-level">
-          <div class="wcard-header">
-            <span class="wcard-icon">🏆</span>
-            <h3>Level Progression</h3>
-          </div>
+        <div class="weekly-card glass">
+          <div class="wcard-header"><span class="wcard-icon">🏆</span><h3 data-i18n="levelProg">Level Progression</h3></div>
           <div class="level-journey" id="level-journey"></div>
         </div>
-
-        <!-- Section 4: Improvements -->
-        <div class="weekly-card glass" id="card-improvements">
-          <div class="wcard-header">
-            <span class="wcard-icon">📈</span>
-            <h3>How I Improved</h3>
-            <button class="wcard-add-btn" data-section="improvements" title="Add improvement">+</button>
-          </div>
+        <div class="weekly-card glass">
+          <div class="wcard-header"><span class="wcard-icon">📈</span><h3 data-i18n="improvements">How I Improved</h3>
+            <button class="wcard-add-btn" data-section="improvements" data-i18n-title="addImprovement">+</button></div>
           <ul class="wcard-list" id="improvements-list"></ul>
-          <div class="wcard-empty hidden" id="improvements-empty">No improvements recorded yet.</div>
+          <div class="wcard-empty hidden" id="improvements-empty" data-i18n="noImprovements">No improvements recorded yet.</div>
         </div>
       </div>
 
-      <!-- Achievement Badges -->
       <div class="achievements-section">
-        <h3 class="section-heading">🎖️ Achievement Badges</h3>
+        <h3 class="section-heading" data-i18n="badges">🎖️ Achievement Badges</h3>
         <div class="badges-grid" id="badges-grid"></div>
       </div>
 
-      <!-- Day-by-Day breakdown -->
       <div class="day-breakdown glass">
-        <h3 class="section-heading">📅 Day by Day</h3>
+        <h3 class="section-heading" data-i18n="dayByDay">📅 Day by Day</h3>
         <div class="days-row" id="days-row"></div>
       </div>
     </section>
 
-    <!-- ──── TAB 3: PARTNER ──── -->
+    <!-- ──── TAB 4: STATS ──── -->
+    <section id="tab-stats-panel" class="tab-panel">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h2 class="panel-title" data-i18n="statsTitle">📊 Statistics</h2>
+          <p class="panel-date" id="stats-range"></p>
+        </div>
+        <div class="panel-actions">
+          <button class="btn btn-outline" id="stats-prev" data-i18n="prev">← Prev</button>
+          <button class="btn btn-outline" id="stats-next" data-i18n="next">Next →</button>
+        </div>
+      </div>
+
+      <div class="stat-tiles">
+        <div class="pstat-card glass"><div class="pstat-value" id="st-hours">0</div><div class="pstat-label" data-i18n="hoursWeek">Study hours this week</div></div>
+        <div class="pstat-card glass"><div class="pstat-value" id="st-avg">0</div><div class="pstat-label" data-i18n="avgDay">Average per day</div></div>
+        <div class="pstat-card glass"><div class="pstat-value" id="st-sessions">0</div><div class="pstat-label" data-i18n="sessions">Focus sessions</div></div>
+        <div class="pstat-card glass"><div class="pstat-value" id="st-best">—</div><div class="pstat-label" data-i18n="bestHour">Best focus hour</div></div>
+      </div>
+
+      <div class="chart-grid">
+        <div class="chart-card glass">
+          <h3 class="chart-title" data-i18n="chartDaily">Study minutes per day</h3>
+          <div class="chart-box" id="chart-daily"></div>
+          <details class="chart-table"><summary data-i18n="table">Table view</summary><div id="daily-table"></div></details>
+        </div>
+        <div class="chart-card glass">
+          <h3 class="chart-title" data-i18n="chartSubjects">Study minutes by subject (this week)</h3>
+          <div class="chart-box" id="chart-subjects"></div>
+        </div>
+        <div class="chart-card glass">
+          <h3 class="chart-title" data-i18n="chartHours">Focus minutes by hour of day (last 30 days)</h3>
+          <p class="chart-note" id="best-hour-text"></p>
+          <div class="chart-box" id="chart-hours"></div>
+        </div>
+        <div class="chart-card glass">
+          <h3 class="chart-title" id="heatmap-title">Daily study activity</h3>
+          <div class="chart-box heatmap-box" id="chart-heatmap"></div>
+          <div class="heat-legend"><span data-i18n="less">Less</span>
+            <span class="heat-swatch heat-0"></span><span class="heat-swatch heat-1"></span><span class="heat-swatch heat-2"></span><span class="heat-swatch heat-3"></span><span class="heat-swatch heat-4"></span>
+            <span data-i18n="more">More</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ──── TAB 5: PARTNER ──── -->
     <section id="tab-partner-panel" class="tab-panel">
       <div class="panel-header">
         <div class="panel-title-group">
-          <h2 class="panel-title">Partner Zone</h2>
-          <p class="panel-sub">Challenge a friend. Stay accountable.</p>
+          <h2 class="panel-title" data-i18n="partnerZone">Partner Zone</h2>
+          <p class="panel-sub" data-i18n="partnerSub">Challenge a friend. Stay accountable.</p>
+        </div>
+        <div class="panel-actions hidden" id="partner-select-wrap">
+          <label class="filter-label" for="partner-select" data-i18n="choosePartner">Partner:</label>
+          <select id="partner-select" class="select-field"></select>
         </div>
       </div>
 
       <div class="partner-layout">
-        <!-- Your Code Panel -->
-        <div class="partner-card glass" id="my-code-card">
+        <div class="partner-card glass">
           <div class="partner-card-icon">🔑</div>
-          <h3>Your Invite Code</h3>
-          <p class="partner-card-desc">Share this code with your partner so they can connect to you.</p>
-          <div class="invite-code-box" id="my-invite-code">
-            <span class="code-text" id="invite-code-text">Loading...</span>
-            <button class="copy-btn" id="copy-code-btn" title="Copy code">📋</button>
+          <h3 data-i18n="yourCode">Your Invite Code</h3>
+          <p class="partner-card-desc" data-i18n="yourCodeDesc">Share this code with your partner so they can connect to you.</p>
+          <div class="invite-code-box">
+            <span class="code-text" id="invite-code-text" dir="ltr">…</span>
+            <button class="copy-btn" id="copy-code-btn" title="Copy">📋</button>
           </div>
-          <p class="code-hint">Code resets every week.</p>
+          <p class="code-hint" data-i18n="codeResets">Code resets every week.</p>
         </div>
-
-        <!-- Connect Panel -->
-        <div class="partner-card glass" id="connect-card">
+        <div class="partner-card glass">
           <div class="partner-card-icon">🔗</div>
-          <h3>Connect with Partner</h3>
-          <p class="partner-card-desc">Enter your partner's invite code to see their weekly progress.</p>
+          <h3 data-i18n="connectPartner">Connect with Partner</h3>
+          <p class="partner-card-desc" data-i18n="connectDesc">Enter your partner's invite code.</p>
           <div class="input-group">
-            <input type="text" id="partner-code-input" placeholder="Enter partner code (e.g. QUEST-XXXX)" class="code-input" />
+            <input type="text" id="partner-code-input" data-i18n-ph="codePh" placeholder="Enter partner code" class="code-input" dir="ltr" />
           </div>
           <div id="connect-error" class="auth-error hidden"></div>
-          <button class="btn btn-primary btn-full" id="connect-partner-btn">Connect</button>
+          <button class="btn btn-primary btn-full" id="connect-partner-btn" data-i18n="connect">Connect</button>
         </div>
       </div>
 
-      <!-- Partner Progress (shown after connect) -->
+      <div class="challenge-card glass">
+        <h3 class="section-heading" data-i18n="challenge">🏁 Weekly Challenge</h3>
+        <p class="partner-card-desc" data-i18n="challengeDesc">Set your own target for this week.</p>
+        <div class="challenge-form">
+          <div class="input-group"><label for="ch-type" data-i18n="chType">Type</label>
+            <select id="ch-type" class="select-field">
+              <option value="hours" data-i18n="chHours">Study hours</option>
+              <option value="xp" data-i18n="chXp">XP</option>
+              <option value="tasks" data-i18n="chTasks">Tasks done</option>
+            </select></div>
+          <div class="input-group"><label for="ch-target" data-i18n="chTarget">Target</label>
+            <input type="number" id="ch-target" min="0" max="100000" step="0.5" value="10" /></div>
+          <button class="btn btn-primary" id="save-challenge" data-i18n="save">Save</button>
+        </div>
+        <div class="ch-row">
+          <span class="ch-label" id="ch-me-label">You</span>
+          <div class="h2h-bar-wrap"><div class="h2h-bar you-bar" id="ch-me-fill"></div></div>
+          <span class="h2h-val" id="ch-me-val"></span>
+        </div>
+        <div class="ch-row hidden" id="ch-partner-row">
+          <span class="ch-label" id="ch-partner-label"></span>
+          <div class="h2h-bar-wrap"><div class="h2h-bar partner-bar" id="ch-partner-fill"></div></div>
+          <span class="h2h-val" id="ch-partner-val"></span>
+        </div>
+      </div>
+
       <div id="partner-progress-section" class="partner-progress hidden">
         <div class="partner-profile glass">
           <div class="partner-avatar" id="partner-avatar">?</div>
           <div class="partner-info">
-            <h3 id="partner-name">Partner Name</h3>
-            <p id="partner-level-label">Level 1 — Novice</p>
+            <h3 id="partner-name"></h3>
+            <p id="partner-level-label"></p>
+            <p class="partner-status" id="partner-status"></p>
           </div>
-          <button class="btn btn-outline btn-sm" id="disconnect-partner-btn">Disconnect</button>
+          <button class="btn btn-primary btn-sm" id="nudge-btn" data-i18n="nudge">👊 Nudge</button>
+          <button class="btn btn-outline btn-sm" id="disconnect-partner-btn" data-i18n="disconnect">Disconnect</button>
         </div>
 
         <div class="partner-stats-grid">
-          <div class="pstat-card glass">
-            <div class="pstat-icon">⚡</div>
-            <div class="pstat-value" id="partner-xp">0</div>
-            <div class="pstat-label">XP This Week</div>
-          </div>
-          <div class="pstat-card glass">
-            <div class="pstat-icon">⭐</div>
-            <div class="pstat-value" id="partner-stars">0</div>
-            <div class="pstat-label">Stars Earned</div>
-          </div>
-          <div class="pstat-card glass">
-            <div class="pstat-icon">✅</div>
-            <div class="pstat-value" id="partner-tasks">0</div>
-            <div class="pstat-label">Tasks Done</div>
-          </div>
-          <div class="pstat-card glass">
-            <div class="pstat-icon">🏆</div>
-            <div class="pstat-value" id="partner-level">Lv 1</div>
-            <div class="pstat-label">Level</div>
-          </div>
+          <div class="pstat-card glass"><div class="pstat-icon">⚡</div><div class="pstat-value" id="partner-xp">0</div><div class="pstat-label" data-i18n="xpWeek">XP This Week</div></div>
+          <div class="pstat-card glass"><div class="pstat-icon">⭐</div><div class="pstat-value" id="partner-stars">0</div><div class="pstat-label" data-i18n="starsEarned">Stars Earned</div></div>
+          <div class="pstat-card glass"><div class="pstat-icon">✅</div><div class="pstat-value" id="partner-tasks">0</div><div class="pstat-label" data-i18n="tasksDone">Tasks Done</div></div>
+          <div class="pstat-card glass"><div class="pstat-icon">🍅</div><div class="pstat-value" id="partner-hours">0</div><div class="pstat-label" data-i18n="studyHours">Study Hours</div></div>
         </div>
 
-        <!-- Head-to-Head -->
         <div class="head-to-head glass">
-          <h3 class="section-heading">⚔️ Head to Head</h3>
+          <h3 class="section-heading" data-i18n="headToHead">⚔️ Head to Head</h3>
+          <div class="h2h-names"><span id="h2h-you-name">You</span><span class="h2h-vs" data-i18n="vs">VS</span><span id="h2h-partner-name">Partner</span></div>
           <div class="h2h-row">
-            <div class="h2h-you">
-              <span class="h2h-name" id="h2h-you-name">You</span>
-              <div class="h2h-bar-wrap">
-                <div class="h2h-bar you-bar" id="h2h-you-bar"></div>
-              </div>
-              <span class="h2h-val" id="h2h-you-xp">0</span>
-            </div>
-            <div class="h2h-vs">VS</div>
-            <div class="h2h-partner">
-              <span class="h2h-val" id="h2h-partner-xp">0</span>
-              <div class="h2h-bar-wrap">
-                <div class="h2h-bar partner-bar" id="h2h-partner-bar"></div>
-              </div>
-              <span class="h2h-name" id="h2h-partner-name">Partner</span>
-            </div>
+            <span class="h2h-metric">XP</span>
+            <span class="h2h-val" id="h2h-you-xp">0</span>
+            <div class="h2h-split"><div class="h2h-bar you-bar" id="h2h-you-xp-bar"></div><div class="h2h-bar partner-bar" id="h2h-partner-xp-bar"></div></div>
+            <span class="h2h-val" id="h2h-partner-xp">0</span>
+          </div>
+          <div class="h2h-row">
+            <span class="h2h-metric">🍅 h</span>
+            <span class="h2h-val" id="h2h-you-hrs">0</span>
+            <div class="h2h-split"><div class="h2h-bar you-bar" id="h2h-you-hrs-bar"></div><div class="h2h-bar partner-bar" id="h2h-partner-hrs-bar"></div></div>
+            <span class="h2h-val" id="h2h-partner-hrs">0</span>
           </div>
         </div>
       </div>
@@ -392,8 +549,6 @@
   </div>
 
   <!-- ──────────────── MODALS ──────────────── -->
-
-  <!-- Add / Edit Task Modal -->
   <div id="task-modal" class="modal-overlay hidden">
     <div class="modal glass">
       <div class="modal-header">
@@ -402,75 +557,104 @@
       </div>
       <div class="modal-body">
         <div class="input-group">
-          <label for="task-name">Task Name *</label>
-          <input type="text" id="task-name" placeholder="e.g. Study for exam" />
+          <label for="task-name" data-i18n="taskName">Task Name *</label>
+          <input type="text" id="task-name" data-i18n-ph="taskNamePh" placeholder="e.g. Physics — Chapter 3" />
         </div>
         <div class="input-group">
-          <label for="task-date">Date</label>
+          <label for="task-date" data-i18n="date">Date</label>
           <input type="date" id="task-date" />
         </div>
         <div class="form-row">
-          <div class="input-group">
-            <label for="task-start">Start Time</label>
-            <input type="time" id="task-start" />
-          </div>
-          <div class="input-group">
-            <label for="task-end">End Time</label>
-            <input type="time" id="task-end" />
-          </div>
+          <div class="input-group"><label for="task-start" data-i18n="startTime">Start Time</label><input type="time" id="task-start" /></div>
+          <div class="input-group"><label for="task-end" data-i18n="endTime">End Time</label><input type="time" id="task-end" /></div>
         </div>
         <div class="form-row">
-          <div class="input-group">
-            <label for="task-priority">Priority</label>
-            <select id="task-priority" class="select-field">
-              <option value="low">🟢 Low (10 XP)</option>
-              <option value="medium" selected>🟡 Medium (25 XP)</option>
-              <option value="high">🟠 High (50 XP)</option>
-              <option value="critical">🔴 Critical (100 XP)</option>
-            </select>
-          </div>
-          <div class="input-group">
-            <label for="task-category">Category</label>
-            <select id="task-category" class="select-field">
-              <option value="">Select category...</option>
-            </select>
-          </div>
+          <div class="input-group"><label for="task-priority" data-i18n="priorityF">Priority</label><select id="task-priority" class="select-field"></select></div>
+          <div class="input-group"><label for="task-category" data-i18n="subjectF">Subject</label><select id="task-category" class="select-field"></select></div>
         </div>
         <div class="input-group">
-          <label for="task-notes">Notes (optional)</label>
-          <textarea id="task-notes" placeholder="Any additional details..." rows="2"></textarea>
+          <label for="task-notes" data-i18n="notesOpt">Notes (optional)</label>
+          <textarea id="task-notes" data-i18n-ph="notesPh" placeholder="Any additional details..." rows="2"></textarea>
         </div>
         <div id="task-modal-error" class="auth-error hidden"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-outline" id="cancel-task-modal">Cancel</button>
-        <button class="btn btn-primary" id="save-task-btn">Save Quest</button>
+        <button class="btn btn-outline" id="cancel-task-modal" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="save-task-btn" data-i18n="saveQuest">Save Quest</button>
       </div>
     </div>
   </div>
 
-  <!-- Category Manager Modal -->
   <div id="category-modal" class="modal-overlay hidden">
     <div class="modal glass">
       <div class="modal-header">
-        <h3>Manage Categories</h3>
+        <h3 data-i18n="manageSubjects">Manage Subjects</h3>
         <button class="modal-close" id="close-category-modal">✕</button>
       </div>
       <div class="modal-body">
         <div class="category-add-row">
-          <input type="text" id="new-category-input" placeholder="New category name..." class="input-inline" />
-          <input type="color" id="new-category-color" value="#7c3aed" class="color-picker" title="Choose color" />
-          <button class="btn btn-primary btn-sm" id="add-category-btn">Add</button>
+          <input type="text" id="new-category-input" data-i18n-ph="newSubjectPh" placeholder="New subject name..." class="input-inline" />
+          <input type="number" id="new-category-target" min="0" max="168" step="0.5" data-i18n-ph="targetHrs" data-i18n-title="targetHrs" placeholder="Weekly target (h)" class="input-inline target-input" />
+          <input type="color" id="new-category-color" value="#7c3aed" class="color-picker" />
+          <button class="btn btn-primary btn-sm" id="add-category-btn" data-i18n="add">Add</button>
         </div>
         <div class="category-list" id="category-list-manage"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-outline" id="close-cat-footer">Close</button>
+        <button class="btn btn-outline" id="close-cat-footer" data-i18n="close">Close</button>
       </div>
     </div>
   </div>
 
-  <!-- Weekly Section Item Modal -->
+  <div id="exam-modal" class="modal-overlay hidden">
+    <div class="modal glass">
+      <div class="modal-header">
+        <h3 id="exam-modal-title">New Exam</h3>
+        <button class="modal-close" id="close-exam-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="input-group">
+          <label for="exam-title" data-i18n="examTitle">Exam title *</label>
+          <input type="text" id="exam-title" data-i18n-ph="examTitlePh" placeholder="e.g. Physics Midterm" />
+        </div>
+        <div class="input-group">
+          <label for="exam-subject" data-i18n="subjectF">Subject</label>
+          <select id="exam-subject" class="select-field"></select>
+        </div>
+        <div class="form-row">
+          <div class="input-group"><label for="exam-date" data-i18n="date">Date</label><input type="date" id="exam-date" /></div>
+          <div class="input-group"><label for="exam-time" data-i18n="time">Time</label><input type="time" id="exam-time" /></div>
+        </div>
+        <div class="input-group">
+          <label for="exam-notes" data-i18n="notesOpt">Notes (optional)</label>
+          <textarea id="exam-notes" rows="2" data-i18n-ph="notesPh"></textarea>
+        </div>
+        <div id="exam-error" class="auth-error hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="cancel-exam" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="save-exam" data-i18n="save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-modal" class="modal-overlay hidden">
+    <div class="modal modal-lg glass">
+      <div class="modal-header">
+        <h3 data-i18n="settingsTitle">⚙️ Settings</h3>
+        <button class="modal-close" id="close-settings-modal">✕</button>
+      </div>
+      <div class="modal-body" id="settings-body"></div>
+      <div id="settings-error" class="auth-error hidden settings-error"></div>
+      <div class="modal-footer">
+        <button class="btn btn-outline danger-outline" id="reset-settings" data-i18n="resetDefaults">Reset to defaults</button>
+        <span class="footer-spacer"></span>
+        <button class="btn btn-outline" id="cancel-settings" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="save-settings" data-i18n="saveSettings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
   <div id="weekly-item-modal" class="modal-overlay hidden">
     <div class="modal glass modal-sm">
       <div class="modal-header">
@@ -479,28 +663,21 @@
       </div>
       <div class="modal-body">
         <div class="input-group">
-          <label for="weekly-item-text">Entry</label>
-          <textarea id="weekly-item-text" placeholder="Write here..." rows="3"></textarea>
+          <label for="weekly-item-text" data-i18n="entry">Entry</label>
+          <textarea id="weekly-item-text" data-i18n-ph="writeHere" placeholder="Write here..." rows="3"></textarea>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-outline" id="cancel-weekly-item">Cancel</button>
-        <button class="btn btn-primary" id="save-weekly-item">Save</button>
+        <button class="btn btn-outline" id="cancel-weekly-item" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="save-weekly-item" data-i18n="save">Save</button>
       </div>
     </div>
   </div>
 
-  <!-- Toast Notification -->
-  <div id="toast" class="toast hidden">
-    <span id="toast-icon">✅</span>
-    <span id="toast-msg">Done!</span>
-  </div>
-
-  <!-- XP Popup -->
+  <div id="toast" class="toast hidden"><span id="toast-icon">✅</span><span id="toast-msg">Done!</span></div>
   <div id="xp-popup" class="xp-popup hidden">+<span id="xp-popup-val">0</span> XP ⚡</div>
+  <div id="chart-tip" class="chart-tip hidden"></div>
 
-  <!-- Firebase SDK -->
-  <script type="module" src="js/firebase-config.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

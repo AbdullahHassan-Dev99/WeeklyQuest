@@ -1,0 +1,240 @@
+// ─── settings.js ──────────────────────────────────────
+// Every user-tunable number lives here. Saved on users/{uid}.settings
+// and cached in localStorage so the UI is right before Firestore answers.
+import { db } from './firebase-config.js';
+import { doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { t, setLang } from './i18n.js';
+import { store, emit } from './store.js';
+
+export const DEFAULT_SETTINGS = {
+  language: 'en',
+  weekStart: 0,                       // 0 Sunday, 1 Monday, 6 Saturday
+  defaultView: 'table',
+  timetable: { startHour: 6, endHour: 23 },
+  xp: { low: 10, medium: 25, high: 50, critical: 100 },
+  stars: [10, 50, 100, 200, 300],
+  levels: [0, 200, 500, 1000, 2000, 3500, 5500, 8000, 12000, 20000],
+  pomodoro: {
+    focus: 25, shortBreak: 5, longBreak: 15, longEvery: 4, xpPerSession: 15,
+    autoBreak: true, autoFocus: false, sound: true, dailyGoalHours: 4,
+  },
+  exams: { boostEnabled: true, boostDays: 7, criticalDays: 2, remindDays: [7, 3, 1] },
+  streak: { minTasks: 1, minMinutes: 25, freezesPerWeek: 1 },
+  notifications: {
+    enabled: false, taskLeadMin: 10, dailyReminder: true, dailyReminderTime: '20:00',
+    exams: true, pomodoro: true, nudges: true,
+  },
+  partner: { shareStatus: true, allowNudges: true, nudgeCooldownMin: 30 },
+  stats: { heatmapWeeks: 26 },
+};
+
+const clone = o => JSON.parse(JSON.stringify(o));
+
+function deepMerge(base, over) {
+  if (!over || typeof over !== 'object') return base;
+  for (const k of Object.keys(base)) {
+    if (!(k in over)) continue;
+    const b = base[k], o = over[k];
+    if (Array.isArray(b)) { if (Array.isArray(o) && o.length) base[k] = o.slice(); }
+    else if (b && typeof b === 'object') deepMerge(b, o);
+    else if (typeof o === typeof b) base[k] = o;
+  }
+  return base;
+}
+
+let cached = null;
+try { cached = JSON.parse(localStorage.getItem('wq_settings') || 'null'); } catch (e) {}
+export let settings = deepMerge(clone(DEFAULT_SETTINGS), cached);
+
+export function applySettingsFromProfile(profile) {
+  settings = deepMerge(clone(DEFAULT_SETTINGS), profile?.settings || cached);
+  // Language chosen on this device before login wins over nothing saved yet
+  if (!profile?.settings) settings.language = localStorage.getItem('wq_lang') || settings.language;
+  localStorage.setItem('wq_settings', JSON.stringify(settings));
+  setLang(settings.language);
+}
+
+export async function saveSettings(next) {
+  settings = deepMerge(clone(DEFAULT_SETTINGS), next);
+  localStorage.setItem('wq_settings', JSON.stringify(settings));
+  setLang(settings.language);
+  if (store.user) await updateDoc(doc(db, 'users', store.user.uid), { settings });
+  emit('settings');
+}
+
+// ─── Derived helpers ───
+export const xpFor = priority => Number(settings.xp[priority] ?? settings.xp.medium) || 0;
+
+/** XP a task is worth: what it actually earned if done, else its current value. */
+export const taskXP = task => Number(task.xpAwarded ?? xpFor(task.priority)) || 0;
+
+export function starsFor(dayXP) {
+  let s = 0;
+  settings.stars.forEach((th, i) => { if (dayXP >= th) s = i + 1; });
+  return s;
+}
+
+export function levelsList() {
+  const names = t('lvlNames').split(',');
+  return settings.levels.map((xp, i) => ({ level: i + 1, name: names[i] || `Lv ${i + 1}`, xp }));
+}
+
+export function calcLevel(xp) {
+  const list = levelsList();
+  let lv = list[0];
+  for (const l of list) { if (xp >= l.xp) lv = l; else break; }
+  return lv;
+}
+
+// ══════════════════════════════════════════════════════
+//  SETTINGS MODAL (built from a schema)
+// ══════════════════════════════════════════════════════
+const SCHEMA = [
+  { sec: 'secGeneral', fields: [
+    { path: 'language', type: 'select', label: 'setLanguage', options: [['en', 'English'], ['ar', 'العربية']] },
+    { path: 'weekStart', type: 'select', label: 'setWeekStart', num: true, options: [[6, 'sat'], [0, 'sun'], [1, 'mon']] },
+    { path: 'defaultView', type: 'select', label: 'setDefaultView', options: [['table', 'viewTable'], ['timetable', 'viewTimetable'], ['cards', 'viewCards']] },
+    { path: 'timetable.startHour', type: 'number', label: 'setTtStart', min: 0, max: 23 },
+    { path: 'timetable.endHour', type: 'number', label: 'setTtEnd', min: 0, max: 23 },
+  ]},
+  { sec: 'secXp', fields: [
+    { path: 'xp.low', type: 'number', label: 'setXpLow', min: 0, max: 10000 },
+    { path: 'xp.medium', type: 'number', label: 'setXpMedium', min: 0, max: 10000 },
+    { path: 'xp.high', type: 'number', label: 'setXpHigh', min: 0, max: 10000 },
+    { path: 'xp.critical', type: 'number', label: 'setXpCritical', min: 0, max: 10000 },
+    { path: 'stars', type: 'list', label: 'setStars', count: 5, increasing: true },
+    { path: 'levels', type: 'list', label: 'setLevels', count: 10, increasing: true },
+  ]},
+  { sec: 'secStudy', fields: [
+    { path: 'pomodoro.focus', type: 'number', label: 'setFocus', min: 1, max: 180 },
+    { path: 'pomodoro.shortBreak', type: 'number', label: 'setShort', min: 1, max: 60 },
+    { path: 'pomodoro.longBreak', type: 'number', label: 'setLong', min: 1, max: 120 },
+    { path: 'pomodoro.longEvery', type: 'number', label: 'setLongEvery', min: 1, max: 12 },
+    { path: 'pomodoro.xpPerSession', type: 'number', label: 'setXpSession', min: 0, max: 1000 },
+    { path: 'pomodoro.dailyGoalHours', type: 'number', label: 'setDailyGoal', min: 0, max: 24, step: 0.5 },
+    { path: 'pomodoro.autoBreak', type: 'check', label: 'setAutoBreak' },
+    { path: 'pomodoro.autoFocus', type: 'check', label: 'setAutoFocus' },
+    { path: 'pomodoro.sound', type: 'check', label: 'setSound' },
+  ]},
+  { sec: 'secExams', fields: [
+    { path: 'exams.boostEnabled', type: 'check', label: 'setBoost' },
+    { path: 'exams.boostDays', type: 'number', label: 'setBoostDays', min: 0, max: 60 },
+    { path: 'exams.criticalDays', type: 'number', label: 'setCritDays', min: 0, max: 60 },
+    { path: 'exams.remindDays', type: 'list', label: 'setExamRemind', min: 0, max: 60, allowEmpty: true },
+  ]},
+  { sec: 'secStreak', fields: [
+    { path: 'streak.minTasks', type: 'number', label: 'setMinTasks', min: 0, max: 50 },
+    { path: 'streak.minMinutes', type: 'number', label: 'setMinMinutes', min: 0, max: 1440 },
+    { path: 'streak.freezesPerWeek', type: 'number', label: 'setFreezes', min: 0, max: 7 },
+  ]},
+  { sec: 'secNotifs', note: 'notifNote', fields: [
+    { path: 'notifications.enabled', type: 'check', label: 'setNotifs' },
+    { path: 'notifications.taskLeadMin', type: 'number', label: 'setTaskLead', min: 0, max: 240 },
+    { path: 'notifications.dailyReminder', type: 'check', label: 'setDailyRem' },
+    { path: 'notifications.dailyReminderTime', type: 'time', label: 'setDailyRemTime' },
+    { path: 'notifications.exams', type: 'check', label: 'setNotifExams' },
+    { path: 'notifications.pomodoro', type: 'check', label: 'setNotifPomo' },
+    { path: 'notifications.nudges', type: 'check', label: 'setNotifNudge' },
+  ]},
+  { sec: 'secPartner', fields: [
+    { path: 'partner.shareStatus', type: 'check', label: 'setShareStatus' },
+    { path: 'partner.allowNudges', type: 'check', label: 'setAllowNudges' },
+    { path: 'partner.nudgeCooldownMin', type: 'number', label: 'setNudgeCooldown', min: 0, max: 1440 },
+  ]},
+  { sec: 'secStats', fields: [
+    { path: 'stats.heatmapWeeks', type: 'select', label: 'setHeatWeeks', num: true, options: [[12, '12'], [26, '26'], [52, '52']] },
+  ]},
+];
+
+const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+function setPath(o, p, v) { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; }
+
+function fieldHtml(f, value) {
+  const id = 'set-' + f.path.replace(/\./g, '-');
+  const label = `<label for="${id}">${t(f.label)}</label>`;
+  if (f.type === 'check') {
+    return `<label class="set-check"><input type="checkbox" id="${id}" ${value ? 'checked' : ''}/> <span>${t(f.label)}</span></label>`;
+  }
+  if (f.type === 'select') {
+    const opts = f.options.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${t(l)}</option>`).join('');
+    return `<div class="input-group">${label}<select id="${id}" class="select-field">${opts}</select></div>`;
+  }
+  if (f.type === 'list') {
+    return `<div class="input-group">${label}<input type="text" id="${id}" inputmode="numeric" dir="ltr" value="${(value || []).join(', ')}"/></div>`;
+  }
+  if (f.type === 'time') {
+    return `<div class="input-group">${label}<input type="time" id="${id}" value="${value || ''}"/></div>`;
+  }
+  return `<div class="input-group">${label}<input type="number" id="${id}" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${value}"/></div>`;
+}
+
+export function openSettingsModal() {
+  const body = document.getElementById('settings-body');
+  body.innerHTML = SCHEMA.map(s => `
+    <section class="set-section">
+      <h4>${t(s.sec)}</h4>
+      ${s.note ? `<p class="set-note">${t(s.note)}</p>` : ''}
+      <div class="set-grid">${s.fields.map(f => fieldHtml(f, getPath(settings, f.path))).join('')}</div>
+    </section>`).join('');
+  document.getElementById('settings-error').classList.add('hidden');
+  document.getElementById('settings-modal').classList.remove('hidden');
+}
+
+function readForm() {
+  const next = clone(settings);
+  for (const s of SCHEMA) for (const f of s.fields) {
+    const el = document.getElementById('set-' + f.path.replace(/\./g, '-'));
+    const name = t(f.label);
+    let v;
+    if (f.type === 'check') v = el.checked;
+    else if (f.type === 'select') v = f.num ? Number(el.value) : el.value;
+    else if (f.type === 'time') v = el.value || '20:00';
+    else if (f.type === 'list') {
+      v = el.value.split(/[,،\s]+/).filter(Boolean).map(Number);
+      const lo = f.min ?? 0, hi = f.max ?? 1e7;
+      const bad = v.some(n => !Number.isFinite(n) || n < lo || n > hi)
+        || (f.count && v.length !== f.count)
+        || (!f.allowEmpty && !v.length)
+        || (f.increasing && v.some((n, i) => i && n <= v[i - 1]));
+      if (bad) throw new Error(f.count ? t('invalidList', { field: name, n: f.count }) : t('invalidNumber', { field: name, min: lo, max: hi }));
+      if (!f.increasing) v = [...new Set(v)].sort((a, b) => b - a);
+    } else {
+      v = Number(el.value);
+      if (el.value === '' || !Number.isFinite(v) || v < f.min || v > f.max) throw new Error(t('invalidNumber', { field: name, min: f.min, max: f.max }));
+      if (!f.step) v = Math.round(v);
+    }
+    setPath(next, f.path, v);
+  }
+  if (next.streak.minTasks === 0 && next.streak.minMinutes === 0) throw new Error(t('streakNeedsOne'));
+  if (next.timetable.startHour >= next.timetable.endHour) throw new Error(t('ttRange'));
+  if (next.exams.criticalDays > next.exams.boostDays) throw new Error(t('critBeforeBoost'));
+  return next;
+}
+
+export function setupSettingsModal(showToast) {
+  const modal = document.getElementById('settings-modal');
+  const close = () => modal.classList.add('hidden');
+  document.getElementById('close-settings-modal').addEventListener('click', close);
+  document.getElementById('cancel-settings').addEventListener('click', close);
+  document.getElementById('reset-settings').addEventListener('click', async () => {
+    if (!confirm(t('confirmReset'))) return;
+    await saveSettings({ ...clone(DEFAULT_SETTINGS), language: settings.language });
+    openSettingsModal();
+    showToast(t('settingsSaved'), '⚙️');
+  });
+  document.getElementById('save-settings').addEventListener('click', async () => {
+    const err = document.getElementById('settings-error');
+    err.classList.add('hidden');
+    let next;
+    try { next = readForm(); } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); return; }
+    const btn = document.getElementById('save-settings');
+    btn.disabled = true;
+    try {
+      await saveSettings(next);
+      close();
+      showToast(t('settingsSaved'), '⚙️');
+    } catch (e) {
+      err.textContent = t('saveFailed', { msg: e.message }); err.classList.remove('hidden');
+    } finally { btn.disabled = false; }
+  });
+}
