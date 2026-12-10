@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS = {
   partner: { shareStatus: true, allowNudges: true, nudgeCooldownMin: 30 },
   stats: { heatmapWeeks: 26 },
   attachments: { maxFileMB: 15 },
-  assistant: { enabled: true, planSessionMin: 60, planStartHour: 18 },
+  assistant: { enabled: true, askMissing: true, planSessionMin: 60, planStartHour: 18 },
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -145,6 +145,7 @@ const SCHEMA = [
   ]},
   { sec: 'secAssistant', fields: [
     { path: 'assistant.enabled', type: 'check', label: 'setAiEnabled' },
+    { path: 'assistant.askMissing', type: 'check', label: 'setAiAsk' },
     { path: 'assistant.planSessionMin', type: 'number', label: 'setAiPlanMin', min: 15, max: 300 },
     { path: 'assistant.planStartHour', type: 'number', label: 'setAiPlanHour', min: 0, max: 23 },
   ]},

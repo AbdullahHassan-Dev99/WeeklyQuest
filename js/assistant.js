@@ -65,6 +65,14 @@ const TX = {
 </ul>
 Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 17:30, from 5 to 7, for 2 hours.`,
     chips: ['what do I have today?', 'add study physics tomorrow at 5', 'my exams', 'start timer', 'help'],
+    qName: 'What\'s the task called?', qDate: 'Which day?', qTime: 'What time?', qAmPm: 'Morning or evening?',
+    qPrio: 'What priority?', qSubj: 'Which subject?', qTimerTask: 'Start the timer on which task?', qLogSubj: 'Which subject was it?',
+    qPlanExam: 'Plan for which exam?', qPlanMin: 'How long is each session?', qPlanTime: 'What time should the sessions start?',
+    qExamName: 'Which exam? (name or subject)', qExamDate: 'When is the exam?', qExamTime: 'What time is the exam?', qExamSubj: 'Which subject is the exam for?',
+    qChange: 'What should I change in <b>{name}</b>? Tell me a day, a time or a priority.', qWhichTask: 'Which task?',
+    orType: 'Pick one, or type your answer.', didntGet: 'I didn\'t get that answer. Pick a button or try again.',
+    skipRest: '⏭️ Defaults for the rest', noTime: 'No time', noSubject: 'No subject', noTask: 'No task', cancelQ: '✖ Cancel',
+    afterTomorrow: 'After tomorrow', minutesN: '{n} min',
   },
   ar: {
     title: 'المساعد', ph: 'قولي أعمل إيه…', send: 'ابعت', clear: 'امسح المحادثة', close: 'قفل',
@@ -115,6 +123,14 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
 </ul>
 الأيام: النهاردة، بكرة، بعد بكرة، السبت، الأسبوع الجاي، بعد 3 أيام، 20/12. الوقت: الساعة 5، 5 العصر، 17:30، من 5 لـ 7، لمدة ساعتين.`,
     chips: ['عندي إيه النهاردة؟', 'ضيف مذاكرة فيزيا بكرة الساعة 5', 'امتحاناتي', 'شغل التايمر', 'مساعدة'],
+    qName: 'المهمة اسمها إيه؟', qDate: 'يوم إمتى؟', qTime: 'الساعة كام؟', qAmPm: 'الصبح ولا بالليل؟',
+    qPrio: 'أولويتها إيه؟', qSubj: 'تبع أنهي مادة؟', qTimerTask: 'أشغل التايمر على أنهي مهمة؟', qLogSubj: 'كانت مذاكرة أنهي مادة؟',
+    qPlanExam: 'أعمل الخطة لأنهي امتحان؟', qPlanMin: 'كل جلسة قد إيه؟', qPlanTime: 'الجلسات تبدأ الساعة كام؟',
+    qExamName: 'امتحان إيه؟ (الاسم أو المادة)', qExamDate: 'الامتحان إمتى؟', qExamTime: 'الامتحان الساعة كام؟', qExamSubj: 'الامتحان ده تبع أنهي مادة؟',
+    qChange: 'أغير إيه في <b>{name}</b>؟ قولي يوم أو ساعة أو أولوية.', qWhichTask: 'أنهي مهمة؟',
+    orType: 'اختار، أو اكتب الرد بنفسك.', didntGet: 'مفهمتش الرد. اختار من الزراير أو اكتبه تاني.',
+    skipRest: '⏭️ الباقي عادي', noTime: 'من غير ميعاد', noSubject: 'من غير مادة', noTask: 'من غير مهمة', cancelQ: '✖ إلغاء',
+    afterTomorrow: 'بعد بكرة', minutesN: '{n} دقيقة',
   },
 };
 let L = 'en';
@@ -275,7 +291,7 @@ const AM = 'الصبح|صباحا|الصباح|ص|am|a\\.m\\.?|morning|in\\sthe\
 const PM = 'بعد\\sالضهر|بعد\\sالظهر|الضهر|الظهر|ضهرا|ظهرا|العصر|عصرا|المغرب|مغربا|بالليل|الليل|بليل|ليلا|مساء|مساءا|المسا|بالمسا|م|pm|p\\.m\\.?|evening|in\\sthe\\sevening|night|at\\snight|afternoon|in\\sthe\\safternoon|tonight';
 const num = (name) => `(?<${name}>\\d{1,2}|${NUMWORDS})(?::(?<${name}m>\\d{2}))?(?:\\s?(?<${name}f>ونص|و\\sنص|وربع|و\\sربع|الا\\sربع|الا\\sتلت|وتلت|و\\sتلت|and\\sa\\shalf|thirty))?`;
 const toNum = v => (/^\d+$/.test(v) ? +v : NUMW[v]);
-function hm(g, name, period) {
+function hm(g, name, period, flags = {}) {
   let h = toNum(g[name]);
   if (h == null || h > 24) return null;
   let m = g[name + 'm'] ? +g[name + 'm'] : 0;
@@ -285,7 +301,10 @@ function hm(g, name, period) {
   if (m > 59 || h < 0) return null;
   if (period === 'am') { if (h === 12) h = 0; }
   else if (period === 'pm') { if (h < 12) h += 12; }
-  else if (!g[name + 'm'] || h <= 12) { if (h >= 1 && h <= 6) h += 12; }   // bare 1–6 means afternoon
+  else if (!g[name + 'm'] || h <= 12) {
+    if (h >= 1 && h <= 11) flags.amb = true;        // could be morning or evening
+    if (h >= 1 && h <= 6) h += 12;                  // best guess: bare 1–6 means afternoon
+  }
   if (h === 24) h = 0;
   return h * 60 + m;
 }
@@ -300,17 +319,20 @@ function parseTime(c, { allowBare = false } = {}) {
   }))) {
     let pa = periodOf(r.g.pa), pb = periodOf(r.g.pb);
     if (!pa && pb) pa = pb;
-    let a = hm(r.g, 'a', pa), b = hm(r.g, 'b', pb || pa);
+    const flags = {};
+    let a = hm(r.g, 'a', pa, flags), b = hm(r.g, 'b', pb || pa, flags);
     if (a == null || b == null) return null;
     if (b <= a && b + 720 < 1440 && !pb) b += 720;
     if (b <= a) b = Math.min(a + 60, 1439);
-    return { start: fmtHM(a), end: fmtHM(b) };
+    return withAlt({ start: a, end: b }, flags.amb);
   }
   // Single: "الساعة 5", "at 5pm", "5 العصر", "17:30"
   let start = null;
-  if ((r = c.take(`(?:(?:ال)?ساع[هه]|at|@)\\s?${num('a')}\\s?(?<pa>${AM}|${PM})?`))) start = hm(r.g, 'a', periodOf(r.g.pa));
-  else if ((r = c.take(`${num('a')}\\s?(?<pa>${AM}|${PM})`))) start = hm(r.g, 'a', periodOf(r.g.pa));
-  else if ((r = c.take(`(?<a>\\d{1,2}):(?<am>\\d{2})`))) start = hm(r.g, 'a', null);
+  const flags = {};
+  if ((r = c.take(`(?:(?:ال)?ساع[هه]|at|@)\\s?${num('a')}\\s?(?<pa>${AM}|${PM})?`))) start = hm(r.g, 'a', periodOf(r.g.pa), flags);
+  else if ((r = c.take(`${num('a')}\\s?(?<pa>${AM}|${PM})`))) start = hm(r.g, 'a', periodOf(r.g.pa), flags);
+  else if ((r = c.take(`(?<a>\\d{1,2}):(?<am>\\d{2})`))) start = hm(r.g, 'a', null, flags);
+  else if (allowBare === 'number' && (r = c.take(`${num('a')}`))) start = hm(r.g, 'a', null, flags);
   if (start == null) return null;
   // Duration: "لمدة ساعتين", "for 90 minutes", or a bare "ساعتين"
   let dur = null;
@@ -323,7 +345,18 @@ function parseTime(c, { allowBare = false } = {}) {
       : /ساع|hour|hr|^h$/.test(u) ? Math.round(n * 60) : Math.round(n);
   }
   const end = dur ? Math.min(start + dur, 1439) : null;
-  return { start: fmtHM(start), end: end && end > start ? fmtHM(end) : null };
+  return withAlt({ start, end: end && end > start ? end : null }, flags.amb);
+}
+
+/** Times as HH:MM, plus the other reading (morning vs evening) when the hour was ambiguous. */
+function withAlt({ start, end }, amb) {
+  const out = { start: fmtHM(start), end: end != null ? fmtHM(end) : null };
+  if (amb) {
+    const flip = m => (m + 720) % 1440;
+    const s2 = flip(start), e2 = end != null ? flip(end) : null;
+    if (e2 == null || e2 > s2) { out.ambiguous = true; out.alt = { start: fmtHM(s2), end: e2 != null ? fmtHM(e2) : null }; }
+  }
+  return out;
 }
 
 const PRIO = [
@@ -424,6 +457,71 @@ const TRAIL = 'يوم|الساعه|ساعه|في|ف|on|at|من|و|ب|ل|لـ|to|
 
 let lastAction = null;      // for "undo"
 let pending = null;         // a question waiting for a button
+let question = null;        // the question I'm waiting on: { parse(text) -> value | undefined, answer(value) }
+
+const askOn = () => settings.assistant?.askMissing !== false;
+const SKIP = 'من\\sغير(?:\\s\\S+)?|مش\\sمهم|لا|لأ|لاء|بلاش|مفيش|ولا\\sحاجه|مش\\sعارف|skip|none|no|nothing|no\\s\\S+|without\\s\\S+';
+const isSkip = text => new RegExp(`^(?:${SKIP})$`).test(normText(text).replace(/[.!?]+$/, ''));
+
+/**
+ * Ask a question with buttons; the user can also type the answer.
+ * options: [{ label, value }]; parse(text) returns the value, or undefined if it isn't an answer.
+ */
+function ask(html, options, parse, answer, { skipRest = null } = {}) {
+  const q = { parse, answer: v => answer(v) };
+  question = q;
+  const take = fn => () => { if (question === q) question = null; return fn(); };
+  const btns = options.map(o => ({ label: o.label, run: take(() => answer(o.value)) }));
+  if (skipRest) btns.push({ label: tr('skipRest'), run: take(skipRest) });
+  btns.push({ label: tr('cancelQ'), run: take(() => say(tr('cancelled'))) });
+  say(`${html}<div class="ai-hint">${tr('orType')}</div>`, btns);
+}
+
+const dateOptions = () => [
+  { label: tr('today'), value: todayISO() }, { label: tr('tomorrow'), value: addDays(todayISO(), 1) },
+  { label: tr('afterTomorrow'), value: addDays(todayISO(), 2) },
+];
+const parseDateAnswer = text => parseDate(new Ctx(text)) || undefined;
+function parseTimeAnswer(text) {
+  if (isSkip(text)) return null;
+  return parseTime(new Ctx(text), { allowBare: 'number' }) || undefined;
+}
+const prioOptions = () => ['low', 'medium', 'high', 'critical'].map(p => ({ label: tr('prioNames')[p], value: p }));
+const parsePrioAnswer = text => parsePriority(new Ctx(text)) || undefined;
+const subjOptions = () => [...(store.categories || []).slice(0, 8).map(x => ({ label: x.name, value: x.id })), { label: tr('noSubject'), value: null }];
+function parseSubjAnswer(text) {
+  if (isSkip(text)) return null;
+  const sub = parseSubject(new Ctx(text));
+  return sub ? sub.id : undefined;
+}
+const hasSubjects = () => (store.categories || []).length > 0;
+
+/** Ask "morning or evening?" when a time could be either, then go on with the chosen one. */
+function settleTime(time, cont) {
+  if (!time?.ambiguous || !askOn()) return cont(time ? { start: time.start, end: time.end } : time);
+  const label = x => fmtClock(x.start) + (x.end ? ' – ' + fmtClock(x.end) : '');
+  const [am, pm] = time.start < time.alt.start ? [time, time.alt] : [time.alt, time];
+  const pick = x => cont({ start: x.start, end: x.end });
+  ask(tr('qAmPm'), [{ label: `☀️ ${label(am)}`, value: am }, { label: `🌙 ${label(pm)}`, value: pm }],
+    text => {
+      const n = normText(text);
+      if (new RegExp(`(?:^|\\s)(?:${AM})(?:$|\\s)`).test(n)) return am;
+      if (new RegExp(`(?:^|\\s)(?:${PM})(?:$|\\s)`).test(n)) return pm;
+      return undefined;
+    }, pick);
+}
+
+/** Ask which task, listing today's (or the given list of) tasks as buttons. */
+function askTask(title, list, run, { allowNone = false } = {}) {
+  const opts = list.slice(0, 8).map(x => ({ label: `${x.name}${x.startTime ? ' · ' + fmtClock(x.startTime) : ''}`, value: x }));
+  if (allowNone) opts.push({ label: tr('noTask'), value: null });
+  ask(title, opts, text => {
+    if (allowNone && isSkip(text)) return null;
+    return findTasks(text, { dateKey: todayISO(), preferPending: true })[0] || undefined;
+  }, run);
+}
+const todaysPending = () => (store.tasks || []).filter(x => toISODate(x.dateKey) === todayISO() && !x.done)
+  .sort((a, b) => (a.startTime || '99').localeCompare(b.startTime || '99'));
 
 async function handle(text) {
   const c = new Ctx(text);
@@ -445,12 +543,18 @@ async function handle(text) {
     c.take(`(?:ابدا|ابدأ|شغل|شغلي|كمل|start|resume|begin)\\s(?:${timerWord}|اذاكر|مذاكره|study|studying)`);
     const subj = parseSubject(c);
     const q = clean(c.rest(), `على|علي|on|for|ل|لـ|${LEAD}`, TRAIL);
+    const st = store.study?.state();
+    if (st?.status === 'running') return say(tr('timerRunning'));
+    if (st?.status === 'paused' && st.mode === 'focus') { store.study.start(); return say(tr('timerResumed')); }
+    const go = task => {
+      const res = store.study?.start(task, task ? '' : subj?.id || '');
+      if (res === 'running') return say(tr('timerRunning'));
+      return say(tr('timerStarted', { on: task ? tr('onTask', { name: esc(task.name) }) : subj ? tr('onTask', { name: esc(subj.name) }) : '' }));
+    };
     let task = null;
     if (q) task = findTasks(q, { dateKey: todayISO(), preferPending: true })[0] || null;
-    const res = store.study?.start(task, task ? '' : subj?.id || '');
-    if (res === 'running') return say(tr('timerRunning'));
-    if (res === 'resumed') return say(tr('timerResumed'));
-    return say(tr('timerStarted', { on: task ? tr('onTask', { name: esc(task.name) }) : subj ? tr('onTask', { name: esc(subj.name) }) : '' }));
+    if (!task && !subj && askOn() && todaysPending().length) return askTask(tr('qTimerTask'), todaysPending(), go, { allowNone: true });
+    return go(task);
   }
 
   // ── Questions about study time / XP ──
@@ -471,8 +575,13 @@ async function handle(text) {
     const min = r.g.u === 'ساعتين' ? 120 : r.g.u === 'نص ساعه' ? 30 : /ساع|^h|hour/.test(r.g.u) ? Math.round(nVal * 60) : Math.round(nVal);
     if (!min || min < 1 || min > 1440) return say(tr('logNeedMin'));
     const subj = parseSubject(c, { consume: true });
-    await store.study.log(min, subj?.id || '');
-    return say(tr('logged', { min, subj: subj ? tr('onTask', { name: esc(subj.name) }) : '' }));
+    const save = async subjectId => {
+      await store.study.log(min, subjectId || '');
+      const s2 = (store.categories || []).find(x => x.id === subjectId);
+      say(tr('logged', { min, subj: s2 ? tr('onTask', { name: esc(s2.name) }) : '' }));
+    };
+    if (!subj && askOn() && hasSubjects()) return ask(tr('qLogSubj'), subjOptions(), parseSubjAnswer, save);
+    return save(subj?.id);
   }
 
   // ── Study plan ──
@@ -502,7 +611,7 @@ async function handle(text) {
     c.take(V.del);
     const dateKey = parseDate(c);
     const q = clean(c.rest(), LEAD, TRAIL);
-    if (!q) return say(tr('needWhich'));
+    if (!q) return askOn() ? askTask(tr('qWhichTask'), (store.tasks || []).filter(x => toISODate(x.dateKey) === (dateKey || todayISO())), askDelete) : say(tr('needWhich'));
     return pickTask(q, { dateKey }, task => askDelete(task));
   }
 
@@ -525,14 +634,15 @@ async function handle(text) {
     c.take(V.done);
     const dateKey = parseDate(c);
     const q = clean(c.rest(), `${LEAD}|انها|خلصت|as`, `${TRAIL}|خلصت|as\\sdone|done|complete`);
-    if (!q) return say(tr('needWhich'));
-    return pickTask(q, { dateKey, preferPending: true }, async task => {
+    const markDone = async task => {
       if (task.done) return say(tr('alreadyDone', { name: esc(task.name) }));
       await store.api.toggleTask(task);
       const now = (store.tasks || []).find(x => x.id === task.id) || task;
       lastAction = { undo: () => store.api.toggleTask((store.tasks || []).find(x => x.id === task.id) || task) };
       say(tr('done', { name: esc(task.name), xp: now.xpAwarded ?? '?' }));
-    });
+    };
+    if (!q) return askOn() ? askTask(tr('qWhichTask'), todaysPending(), markDone) : say(tr('needWhich'));
+    return pickTask(q, { dateKey, preferPending: true }, markDone);
   }
 
   // ── Move / change ──
@@ -542,22 +652,9 @@ async function handle(text) {
     const time = parseTime(c, { allowBare: true });
     const prio = parsePriority(c);
     const q = clean(c.rest(), `${LEAD}|اولويه|priority|ميعاد|معاد|وقت|time|date`, `${TRAIL}|اولويه|priority|لـ|ل|الى|to|into|بقت|تبقى|تبقي|يبقى|be`);
-    if (!q) return say(tr('needWhich'));
-    return pickTask(q, {}, async task => {
-      const patch = {};
-      if (dateKey) patch.dateKey = dateKey;
-      if (time) { patch.startTime = time.start; patch.endTime = time.end || shiftEnd(task, time.start); }
-      if (prio) patch.priority = prio;
-      if (!Object.keys(patch).length) return say(tr('nothingToChange', { name: esc(task.name) }), [{ label: tr('open'), run: () => store.api.openEditTask(task) }]);
-      const before = { dateKey: toISODate(task.dateKey), startTime: task.startTime || null, endTime: task.endTime || null, priority: task.priority || 'medium' };
-      await store.api.updateTask(task.id, patch);
-      lastAction = { undo: () => store.api.updateTask(task.id, before) };
-      const after = { ...task, ...patch };
-      const changes = [];
-      if (patch.dateKey || patch.startTime) changes.push(whenText(after));
-      if (patch.priority) changes.push(tr('prio', { p: tr('prioNames')[patch.priority] }));
-      say(tr('moved', { name: esc(task.name), changes: esc(changes.join('، ')) }), undoBtns(after));
-    });
+    const go = task => changeTask(task, { dateKey, time, prio });
+    if (!q) return askOn() ? askTask(tr('qWhichTask'), todaysPending(), go) : say(tr('needWhich'));
+    return pickTask(q, {}, go);
   }
 
   // ── List tasks ──
@@ -577,6 +674,31 @@ async function handle(text) {
   return say(tr('notUnderstood'), [{ label: tr('asTask'), run: () => addTask(new Ctx(text)) }], true);
 }
 
+function changeTask(task, { dateKey, time, prio }) {
+  if (!dateKey && !time && !prio) {
+    if (!askOn()) return say(tr('nothingToChange', { name: esc(task.name) }), [{ label: tr('open'), run: () => store.api.openEditTask(task) }]);
+    return ask(tr('qChange', { name: esc(task.name) }), [{ label: tr('open'), value: 'open' }], text => {
+      const c = new Ctx(text);
+      const v = { dateKey: parseDate(c), time: parseTime(c, { allowBare: 'number' }), prio: parsePriority(c) };
+      return v.dateKey || v.time || v.prio ? v : undefined;
+    }, v => (v === 'open' ? store.api.openEditTask(task) : changeTask(task, v)));
+  }
+  return settleTime(time, async t2 => {
+    const patch = {};
+    if (dateKey) patch.dateKey = dateKey;
+    if (t2) { patch.startTime = t2.start; patch.endTime = t2.end || shiftEnd(task, t2.start); }
+    if (prio) patch.priority = prio;
+    const before = { dateKey: toISODate(task.dateKey), startTime: task.startTime || null, endTime: task.endTime || null, priority: task.priority || 'medium' };
+    await store.api.updateTask(task.id, patch);
+    lastAction = { undo: () => store.api.updateTask(task.id, before) };
+    const after = { ...task, ...patch };
+    const changes = [];
+    if (patch.dateKey || patch.startTime) changes.push(whenText(after));
+    if (patch.priority) changes.push(tr('prio', { p: tr('prioNames')[patch.priority] }));
+    say(tr('moved', { name: esc(task.name), changes: esc(changes.join('، ')) }), undoBtns(after));
+  });
+}
+
 /** Keep a task's length when only its start time changes. */
 function shiftEnd(task, newStart) {
   if (!task.startTime || !task.endTime) return null;
@@ -588,15 +710,46 @@ function shiftEnd(task, newStart) {
 
 async function addTask(c) {
   c.take(V.add);
-  const dateKey = parseDate(c) || todayISO();
+  const dateKey = parseDate(c);
   const time = parseTime(c, { allowBare: true });
-  const priority = parsePriority(c) || 'medium';
+  const priority = parsePriority(c);
   const subj = parseSubject(c);
   // A quoted name wins: ضيف "مراجعة الفصل 3" بكرة
   const quoted = c.orig.match(/"([^"]{1,120})"/);
   const name = quoted ? quoted[1].trim() : clean(c.rest(), LEAD, TRAIL);
-  if (!name) return say(tr('noName'));
-  const fields = { name: name.slice(0, 120), dateKey, priority, categoryId: subj?.id || null, startTime: time?.start || null, endTime: time?.end || null };
+  // undefined = not said (ask), null = "none"
+  return fillTask({
+    name: name || undefined, dateKey: dateKey || undefined, time: time || undefined,
+    priority: priority || undefined, categoryId: subj ? subj.id : hasSubjects() ? undefined : null,
+  });
+}
+
+/** Ask for whatever the task is still missing, one thing at a time, then save it. */
+function fillTask(d) {
+  const next = patch => fillTask({ ...d, ...patch });
+  const plain = t => (t ? { start: t.start, end: t.end } : null);
+  const withDefaults = () => ({
+    ...d, dateKey: d.dateKey ?? todayISO(), time: d.time === undefined ? null : plain(d.time),
+    priority: d.priority ?? 'medium', categoryId: d.categoryId ?? null,
+  });
+  if (!d.name) {
+    if (!askOn()) return say(tr('noName'));
+    return ask(tr('qName'), [], text => clean(prep(text), LEAD, TRAIL) || undefined, name => next({ name }));
+  }
+  if (!askOn()) return saveTask(withDefaults());
+  const opts = { skipRest: () => saveTask(withDefaults()) };
+  if (d.dateKey === undefined) return ask(tr('qDate'), dateOptions(), parseDateAnswer, dateKey => next({ dateKey }), opts);
+  if (d.time === undefined) return ask(tr('qTime'), [{ label: tr('noTime'), value: null }], parseTimeAnswer, time => next({ time }), opts);
+  if (d.time?.ambiguous) return settleTime(d.time, time => next({ time }));
+  if (d.priority === undefined) return ask(tr('qPrio'), prioOptions(), parsePrioAnswer, priority => next({ priority }), opts);
+  if (d.categoryId === undefined) return ask(tr('qSubj'), subjOptions(), parseSubjAnswer, categoryId => next({ categoryId }), opts);
+  return saveTask(d);
+}
+
+async function saveTask(d) {
+  const { name, dateKey, priority } = d;
+  const subj = (store.categories || []).find(x => x.id === d.categoryId);
+  const fields = { name: name.slice(0, 120), dateKey, priority, categoryId: d.categoryId || null, startTime: d.time?.start || null, endTime: d.time?.end || null };
   const id = await store.api.createTask(fields);
   lastAction = { undo: () => store.api.deleteTask(id) };
   const extra = [];
@@ -672,12 +825,10 @@ async function examCommand(c) {
     const subj = parseSubject(c);
     let title = clean(c.rest(), `${LEAD}|in|for|بتاع|بتاعة|ماده`, TRAIL);
     if (!title && subj) title = subj.name;
-    if (!title) return say(tr('examNeedName'));
-    if (!date) return say(tr('examNeedDate'));
-    await store.study.addExam({ title, date, subjectId: subj?.id || null, time: time?.start || null, notes: null });
-    lastAction = null;
-    return say(tr('examAdded', { name: esc(title), when: esc(fmtDay(date) + (time ? ' ' + tr('at', { t: fmtClock(time.start) }) : '')) }),
-      [{ label: '📋 ' + tr('planAdd').replace(/^✅\s*/, '') + ' — ' + (L === 'ar' ? 'خطة' : 'plan'), run: () => makePlan(new Ctx(`plan ${title}`)) }]);
+    return fillExam({
+      title: title || undefined, date: date || undefined, time: time || undefined,
+      subjectId: subj ? subj.id : hasSubjects() ? undefined : null,
+    });
   }
   if (c.has(`امتى|امتي|when|ميعاد|معاد|فاضل\\sكام|كام\\sيوم`)) {
     c.take(`امتى|امتي|when|ميعاد|معاد|فاضل\\sكام|كام\\sيوم|is|the`); c.take(examWord);
@@ -690,19 +841,77 @@ async function examCommand(c) {
   say(`${tr('examList')}<ul class="ai-list">${list.slice(0, 8).map(e => `<li>📝 ${tr('examIn', { name: esc(examName(e)), when: esc(fmtDay(e.date)), days: daysText(e.date) })}</li>`).join('')}</ul>`);
 }
 
+function fillExam(d) {
+  const next = patch => fillExam({ ...d, ...patch });
+  if (!d.title) {
+    if (!askOn()) return say(tr('examNeedName'));
+    return ask(tr('qExamName'), [], text => {
+      const sub = parseSubject(new Ctx(text));
+      return clean(prep(text), LEAD, TRAIL) ? { title: clean(prep(text), LEAD, TRAIL), subjectId: sub ? sub.id : d.subjectId } : undefined;
+    }, v => next(v));
+  }
+  if (!d.date) {
+    if (!askOn()) return say(tr('examNeedDate'));
+    return ask(tr('qExamDate'), dateOptions(), parseDateAnswer, date => next({ date }));
+  }
+  if (askOn()) {
+    if (d.time === undefined) return ask(tr('qExamTime'), [{ label: tr('noTime'), value: null }], parseTimeAnswer, time => next({ time }));
+    if (d.time?.ambiguous) return settleTime(d.time, time => next({ time }));
+    if (d.subjectId === undefined) return ask(tr('qExamSubj'), subjOptions(), parseSubjAnswer, subjectId => next({ subjectId }));
+  }
+  return saveExam({ ...d, time: d.time || null, subjectId: d.subjectId ?? null });
+}
+
+async function saveExam({ title, date, time, subjectId }) {
+  await store.study.addExam({ title, date, subjectId: subjectId || null, time: time?.start || null, notes: null });
+  lastAction = null;
+  say(tr('examAdded', { name: esc(title), when: esc(fmtDay(date) + (time ? ' ' + tr('at', { t: fmtClock(time.start) }) : '')) }),
+    [{ label: '📋 ' + (L === 'ar' ? 'اعمل خطة مذاكرة' : 'Make a study plan'), run: () => makePlan(new Ctx(`plan ${title}`)) }]);
+}
+
 function makePlan(c) {
   c.take(`خطه|خطة|plan|نظملي|نظم|جدول|مذاكره|study|for|the|لل|ل|اعملي|اعمل|make|me|a`);
   c.take(`(?:لل|ل|ب|ال)?امتحان|exam`);
   // Optional overrides: "ساعتين كل يوم", "الساعة 8"
   const time = parseTime(c, { allowBare: true });
   const durR = c.take(`(?:(?<n>\\d{1,3})\\s?)?(?<u>ساعتين|ساعه|ساعات|دقيقه|دقايق|hours?|minutes?|mins?)`);
-  const exam = findExam(c) || upcomingExams()[0];
-  if (!exam) return say(tr('planNeedExam'));
-  let min = settings.assistant?.planSessionMin || 60;
+  let min;
   if (time?.end) { const [a, b] = [time.start, time.end].map(s => s.split(':').map(Number)).map(([h, m]) => h * 60 + m); min = b - a; }
   else if (durR) { const nv = durR.g.n ? +durR.g.n : 1; min = durR.g.u === 'ساعتين' ? 120 : /ساع|hour/.test(durR.g.u) ? nv * 60 : nv; }
-  const startHour = settings.assistant?.planStartHour ?? 18;
-  const startTime = time?.start || `${String(startHour).padStart(2, '0')}:00`;
+  const exams = upcomingExams();
+  const exam = findExam(c) || (exams.length === 1 || !askOn() ? exams[0] : null);
+  if (!exams.length) return say(tr('planNeedExam'));
+  return fillPlan({ exam: exam || undefined, min, time: time || undefined });
+}
+
+function fillPlan(d) {
+  const next = patch => fillPlan({ ...d, ...patch });
+  const defMin = settings.assistant?.planSessionMin || 60;
+  const defTime = `${String(settings.assistant?.planStartHour ?? 18).padStart(2, '0')}:00`;
+  if (!d.exam) {
+    const opts = upcomingExams().slice(0, 8).map(e => ({ label: `${examName(e)} · ${fmtDay(e.date)}`, value: e }));
+    return ask(tr('qPlanExam'), opts, text => findExam(new Ctx(text)) || undefined, exam => next({ exam }));
+  }
+  if (askOn() && !d.min) {
+    const opts = [30, 45, 60, 90, 120].map(n => ({ label: (n === defMin ? '⭐ ' : '') + tr('minutesN', { n }), value: n }));
+    return ask(tr('qPlanMin'), opts, text => {
+      const c = new Ctx(text);
+      const r = c.take(`(?:(?<n>\\d{1,3}(?:\\.\\d)?)\\s?)?(?<u>ساعتين|ساعه\\sونص|ساعه|ساعات|نص\\sساعه|دقيقه|دقايق|دقائق|د|hours?|h|minutes?|mins?|m)?`, { test: m => !!(m.groups.n || m.groups.u) });
+      if (!r) return undefined;
+      const nv = r.g.n ? parseFloat(r.g.n) : 1, u = r.g.u || '';
+      const v = u === 'ساعتين' ? 120 : u === 'ساعه ونص' ? 90 : u === 'نص ساعه' ? 30 : /ساع|hour|^h$/.test(u) ? nv * 60 : nv;
+      return v >= 10 && v <= 600 ? Math.round(v) : undefined;
+    }, min => next({ min }));
+  }
+  if (askOn() && d.time === undefined) {
+    const opts = ['16:00', '18:00', '20:00', '22:00'].map(t => ({ label: (t === defTime ? '⭐ ' : '') + fmtClock(t), value: { start: t, end: null } }));
+    return ask(tr('qPlanTime'), opts, text => parseTime(new Ctx(text), { allowBare: 'number' }) || undefined, time => next({ time }));
+  }
+  if (d.time?.ambiguous) return settleTime(d.time, time => next({ time }));
+  return planPreview(d.exam, d.min || defMin, d.time?.start || defTime);
+}
+
+function planPreview(exam, min, startTime) {
   const endMin = Math.min(startTime.split(':').reduce((h, m) => +h * 60 + +m) + min, 1439);
   const endTime = fmtHM(endMin);
   // One session a day from today (or tomorrow if the time has passed) until the day before the exam
@@ -781,7 +990,19 @@ async function submit(text) {
   // Reply in the language the user wrote in
   L = /[؀-ۿ]/.test(text) ? 'ar' : /[a-z]/i.test(text) ? 'en' : (getLang() === 'ar' ? 'ar' : 'en');
   addMsg('me', esc(text));
-  try { await handle(text); }
+  try {
+    // Answering a question I asked?
+    if (question) {
+      const q = question;
+      const v = q.parse(text);
+      if (v !== undefined) { if (question === q) question = null; await q.answer(v); return; }
+      // Not an answer: if it looks like a new command, drop the question; otherwise ask again
+      const newCmd = text.split(/\s+/).length > 2 && new Ctx(text).has(`${V.add}|${V.del}|${V.done}|${V.move}|${V.list}|${V.help}|خطه|plan|امتحان|exam|تايمر|timer|سجل|log`);
+      if (!newCmd) { say(tr('didntGet')); return; }
+      question = null;
+    }
+    await handle(text);
+  }
   catch (e) { console.error(e); say(tr('error', { msg: esc(e.message) })); }
   finally { busy = false; $('ai-input').focus(); }
 }
@@ -826,7 +1047,7 @@ export function initAssistant() {
   applyUiText();
   $('ai-fab').addEventListener('click', openAssistant);
   $('ai-close').addEventListener('click', closeAssistant);
-  $('ai-clear').addEventListener('click', () => { lastAction = null; greet(); });
+  $('ai-clear').addEventListener('click', () => { lastAction = null; question = null; greet(); });
   $('ai-form').addEventListener('submit', e => { e.preventDefault(); submit($('ai-input').value); });
   $('ai-input').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeAssistant(); } });
   on('settings', () => { applyUiText(); applyVisibility(); });
@@ -834,7 +1055,7 @@ export function initAssistant() {
 }
 export function startAssistant() { applyVisibility(); }
 export function stopAssistant() {
-  lastAction = null; pending = null;
+  lastAction = null; pending = null; question = null;
   $('ai-messages').innerHTML = '';
   $('ai-panel').classList.add('hidden');
   $('ai-fab').classList.add('hidden');
