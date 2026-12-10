@@ -73,6 +73,10 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
     orType: 'Pick one, or type your answer.', didntGet: 'I didn\'t get that answer. Pick a button or try again.',
     skipRest: '⏭️ Defaults for the rest', noTime: 'No time', noSubject: 'No subject', noTask: 'No task', cancelQ: '✖ Cancel',
     afterTomorrow: 'After tomorrow', minutesN: '{n} min',
+    hiBack: 'Hi {name}! 👋', dayLine: 'Today you have {n} task(s), {left} still to do.', dayFree: 'Nothing planned for today yet.',
+    nextExam: 'Next exam: <b>{name}</b> {days}.', whatNow: 'What should I do?',
+    howAreYou: 'I\'m good, thanks! 😊', welcome: 'You\'re welcome! 🙌', bye: 'Bye {name}! 👋 Good luck.', okBack: 'OK 👍 Tell me if you need anything.',
+    whoAmI: 'I\'m the WeeklyQuest assistant 🤖. I work inside this site only: I add and change your tasks, subjects and exams, run the timer, log study time and make study plans. Type <b>help</b> to see examples.',
   },
   ar: {
     title: 'المساعد', ph: 'قولي أعمل إيه…', send: 'ابعت', clear: 'امسح المحادثة', close: 'قفل',
@@ -131,6 +135,10 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
     orType: 'اختار، أو اكتب الرد بنفسك.', didntGet: 'مفهمتش الرد. اختار من الزراير أو اكتبه تاني.',
     skipRest: '⏭️ الباقي عادي', noTime: 'من غير ميعاد', noSubject: 'من غير مادة', noTask: 'من غير مهمة', cancelQ: '✖ إلغاء',
     afterTomorrow: 'بعد بكرة', minutesN: '{n} دقيقة',
+    hiBack: 'وعليكم السلام يا {name}! 👋', hiPlain: 'أهلاً يا {name}! 👋', dayLine: 'النهاردة عندك {n} مهمة، فاضل منهم {left}.', dayFree: 'لسه مفيش حاجة متسجلة النهاردة.',
+    nextExam: 'أقرب امتحان: <b>{name}</b> ({days}).', whatNow: 'تحب أعملك إيه؟',
+    howAreYou: 'الحمد لله تمام، وإنت؟ 😊', welcome: 'العفو يا باشا! 🙌', bye: 'مع السلامة يا {name}! 👋 بالتوفيق.', okBack: 'تمام 👍 لو محتاج حاجة قولي.',
+    whoAmI: 'أنا مساعد WeeklyQuest 🤖. بشتغل جوه الموقع ده بس: بضيف وأعدل مهامك وموادك وامتحاناتك، وأشغل التايمر، وأسجل المذاكرة، وأعملك خطط مذاكرة. اكتب <b>مساعدة</b> تشوف أمثلة.',
   },
 };
 let L = 'en';
@@ -523,7 +531,53 @@ function askTask(title, list, run, { allowNone = false } = {}) {
 const todaysPending = () => (store.tasks || []).filter(x => toISODate(x.dateKey) === todayISO() && !x.done)
   .sort((a, b) => (a.startTime || '99').localeCompare(b.startTime || '99'));
 
+// Small talk: greetings, thanks, "how are you", "who are you", goodbye
+const TALK = {
+  salam: 'السلام\\sعليكم|سلام\\sعليكم|السلام\\sعليكو|سلام\\sعليكو|سلامو\\sعليكو|سلام',
+  hi: 'اهلا|اهلين|هاي|هلا|مرحبا|ازيك|ازيكو|صباح\\sالخير|صباح\\sالفل|مساء\\sالخير|مسا\\sالخير|يا\\sصاحبي|hi|hello|hey|hiya|yo|good\\smorning|good\\safternoon|good\\sevening',
+  how: 'عامل\\sايه|عامله\\sايه|اخبارك\\sايه|اخبارك|ايه\\sالاخبار|انت\\sكويس|how\\sare\\syou|how\\sare\\su|how\\u0027?s\\sit\\sgoing|what\\u0027?s\\sup|sup',
+  thanks: 'شكرا|شكرا\\sليك|متشكر|متشكرين|تسلم|تسلم\\sايدك|ميرسي|thanks|thank\\syou|thx|ty',
+  bye: 'مع\\sالسلامه|باي|سلام\\sبقى|يلا\\sسلام|تصبح\\sعلى\\sخير|bye|goodbye|see\\syou|good\\snight',
+  ok: 'تمام|اوك|اوكي|ok|okay|كويس|حلو|جميل|ماشي|طيب|عظيم|great|nice|cool|👍',
+  who: 'انت\\sمين|مين\\sانت|انت\\sايه|بتعمل\\sايه|who\\sare\\syou|what\\sare\\syou|what\\scan\\syou\\sdo',
+};
+const firstName = () => esc((store.profile?.displayName || store.user?.displayName || '').split(' ')[0] || (L === 'ar' ? 'بطل' : 'there'));
+
+/** A short look at today, used when the user says hi. */
+function daySummary() {
+  const today = (store.tasks || []).filter(x => toISODate(x.dateKey) === todayISO());
+  const left = today.filter(x => !x.done).length;
+  let s = today.length ? tr('dayLine', { n: today.length, left }) : tr('dayFree');
+  const ex = upcomingExams()[0];
+  if (ex) s += ' ' + tr('nextExam', { name: esc(examName(ex)), days: daysText(ex.date) });
+  return s;
+}
+
+/** Handle small talk. Returns the words left after a greeting (to run as a command), or null if fully handled. */
+function smallTalk(text) {
+  const c = new Ctx(text);
+  const whole = kind => new RegExp(`^(?:${TALK[kind]})(?:\\s(?:يا\\s\\S+|يا\\sباشا|يا\\sمعلم|there|buddy|bro))?[\\s!.?,،]*$`).test(c.n);
+  if (whole('bye') && !/^سلام$/.test(c.n)) { say(tr('bye', { name: firstName() })); return null; }
+  if (whole('thanks')) { say(tr('welcome')); return null; }
+  if (whole('who')) { say(tr('whoAmI')); return null; }
+  if (whole('ok')) { say(tr('okBack')); return null; }
+  if (whole('how')) { say(`${tr('howAreYou')} ${daySummary()}<br>${tr('whatNow')}`, [], true); return null; }
+  // A greeting, maybe followed by "how are you" and/or a command
+  const g = c.take(`${TALK.salam}|${TALK.hi}`);
+  if (!g || g.start > 0) return text;
+  const isSalam = new RegExp(`^(?:${TALK.salam})$`).test(g.text);
+  c.take(TALK.how);
+  const rest = c.rest().replace(/^[\s,،!.?]+/, '');
+  const hello = (isSalam ? tr('hiBack', { name: firstName() }) : (TX[L].hiPlain ? tr('hiPlain', { name: firstName() }) : tr('hiBack', { name: firstName() })));
+  if (!normText(rest)) { say(`${hello} ${daySummary()}<br>${tr('whatNow')}`, [], true); return null; }
+  say(hello);
+  return rest;
+}
+
 async function handle(text) {
+  const after = smallTalk(text);
+  if (after === null) return;
+  text = after;
   const c = new Ctx(text);
   const n = c.n;
   if (!n) return;
@@ -951,7 +1005,7 @@ function addMsg(who, html, buttons = [], chips = false) {
   const box = $('ai-messages');
   const el = document.createElement('div');
   el.className = `ai-msg ai-${who}`;
-  el.innerHTML = `<div class="ai-bubble">${html}</div>`;
+  el.innerHTML = `<div class="ai-bubble" dir="auto">${html}</div>`;
   if (buttons.length || chips) {
     const row = document.createElement('div');
     row.className = 'ai-actions';
@@ -990,6 +1044,7 @@ async function submit(text) {
   // Reply in the language the user wrote in
   L = /[؀-ۿ]/.test(text) ? 'ar' : /[a-z]/i.test(text) ? 'en' : (getLang() === 'ar' ? 'ar' : 'en');
   addMsg('me', esc(text));
+  renderChips();
   try {
     // Answering a question I asked?
     if (question) {
@@ -1015,7 +1070,13 @@ function applyUiText() {
   $('ai-clear').title = tr('clear');
   $('ai-close').title = tr('close');
   $('ai-fab').title = tr('title');
+  renderChips();
+}
+
+function renderChips() {
   const chips = $('ai-chips');
+  if (chips.dataset.lang === L) return;
+  chips.dataset.lang = L;
   chips.innerHTML = '';
   TX[L].chips.forEach(ch => chips.appendChild(chipBtn(ch)));
 }
