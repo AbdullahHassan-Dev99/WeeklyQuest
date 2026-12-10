@@ -466,7 +466,7 @@ const V = {
   move: 'اجل|اجلي|انقل|انقلي|غير|غيري|عدل|عدلي|خلي|خليها|خليه|حول|move|reschedule|postpone|change|make|set|push',
   list: 'عندي\\sايه|ايه\\sعندي|ورني|وريني|اعرض|مهامي|مهام|ايه\\sالمهام|فاضل\\sايه|باقي\\sايه|ايه\\sاللي\\sفاضل|ايه\\sاللي\\sباقي|show|list|what\\sdo\\si\\shave|what\\u0027?s\\son|what\\sis\\son|my\\stasks|tasks|what\\u0027?s\\sleft|left|agenda|schedule\\sfor',
 };
-const LEAD = `${V.add}|${V.done}|${V.del}|${V.move}|${V.undoneV}|مهمه|مهمة|تاسك|task|a|an|the|to|ان|اني|اني\\sاعمل|اعمل|اعملي|لي|ليا|please|plz|لو\\sسمحت|من\\sفضلك|يا\\sريت|على|علي|as\\sdone|as`;
+const LEAD = `طيب|ماشي|خلاص|اوك|يعني|ok|okay|well|so|${V.add}|${V.done}|${V.del}|${V.move}|${V.undoneV}|مهمه|مهمة|تاسك|task|a|an|the|to|ان|اني|اني\\sاعمل|اعمل|اعملي|لي|ليا|please|plz|لو\\sسمحت|من\\sفضلك|يا\\sريت|على|علي|as\\sdone|as`;
 const TRAIL = 'يوم|الساعه|ساعه|في|ف|on|at|من|و|ب|ل|لـ|to|for|please|لو\\sسمحت|من\\sفضلك|as\\sdone|done|خلصت|اولويه|priority|مهمه|task';
 
 let lastAction = null;      // for "undo"
@@ -637,6 +637,7 @@ function detectMood(text) {
 }
 
 function moodReply(mood) {
+  convo = { kind: 'mood', mood, at: Date.now() };
   const today = (store.tasks || []).filter(x => toISODate(x.dateKey) === todayISO());
   const done = today.filter(x => x.done).length, total = today.length;
   const left = today.filter(x => !x.done);
@@ -814,14 +815,78 @@ function chatReply(id) {
     return say(fill(T2.me, { full, lv: calcLevelNum(xp), xp, streak: s ? (L === 'ar' ? `، وسلسلتك 🔥 ${s} يوم` : `, on a 🔥 ${s}-day streak`) : '' }));
   }
   if (id === 'sleep') {
+    convo = { kind: 'sleep', at: Date.now() };
     const n = (store.tasks || []).filter(x => toISODate(x.dateKey) === addDays(todayISO(), 1)).length;
     return say(`${fill(pick(T2.sleep))}${n ? ' ' + fill(T2.tomorrow, { n }) : ''}`);
   }
   return say(fill(pick(T2[id])));
 }
 
+// ══════════════════════════════════════════════════════
+//  FOLLOW-UPS: short replies to what I just said ("طيب بكرا", "ماشي", "خلاص")
+// ══════════════════════════════════════════════════════
+let convo = null;   // { kind: 'mood' | 'sleep', mood, at }
+const FILL = 'طيب|ماشي|خلاص|اوك|اوكي|تمام|حاضر|يلا|يعني|بس|اذن|ok|okay|alright|fine|well|so|then|sure|cool';
+const ACCEPT = 'طيب|ماشي|خلاص|اوك|اوكي|تمام|حاضر|يلا|هحاول|هجرب|ok|okay|alright|fine|sure|cool|i\\u0027ll\\stry|let\\u0027s\\sgo';
+const FU = {
+  ar: {
+    restTomorrow: 'تمام، ارتاح النهاردة كويس 💜 وبكرة نكمل بنشاط.',
+    tomorrowOnly: 'بكرة 👍 تحب أعمل إيه لبكرة؟',
+    moveN: '📅 أجل مهام النهاردة لبكرة ({n})', moved: '📅 أجلت {n} مهام لبكرة. ارتاح بقى 😌', showTom: '⏰ وريني بكرة', addTom: '➕ ضيف مهمة لبكرة',
+    letsGo: 'يلا بينا 💪 ابدأ بحاجة صغيرة.', b10: '⏱️ 10 دقايق بس', bEasy: '✨ أسهل مهمة',
+  },
+  en: {
+    restTomorrow: 'OK, rest well today 💜 We\'ll pick it up tomorrow.',
+    tomorrowOnly: 'Tomorrow 👍 What should I do for tomorrow?',
+    moveN: '📅 Move today\'s tasks to tomorrow ({n})', moved: '📅 Moved {n} task(s) to tomorrow. Now rest 😌', showTom: '⏰ Show tomorrow', addTom: '➕ Add a task for tomorrow',
+    letsGo: 'Let\'s go 💪 Start with something small.', b10: '⏱️ Just 10 min', bEasy: '✨ Easiest task',
+  },
+};
+const fu = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), FU[L][k]);
+
+/** What's left of a message once fillers, a day and a time are taken out. */
+function leftover(text) {
+  const c = new Ctx(text);
+  const date = parseDate(c), time = parseTime(c);
+  return { date, time, rest: clean(c.rest(), `${FILL}|${LEAD}`, `${TRAIL}|${FILL}`) };
+}
+async function moveTodayToTomorrow() {
+  const list = todaysPending(), to = addDays(todayISO(), 1), from = todayISO();
+  for (const t of list) await store.api.updateTask(t.id, { dateKey: to });
+  lastAction = { undo: async () => { for (const t of list) await store.api.updateTask(t.id, { dateKey: from }); } };
+  say(fu('moved', { n: list.length }), [{ label: tr('undo'), run: () => doUndo() }]);
+}
+function tomorrowButtons() {
+  const tom = addDays(todayISO(), 1), btns = [];
+  const n = todaysPending().length;
+  if (n) btns.push({ label: fu('moveN', { n }), run: moveTodayToTomorrow });
+  btns.push({ label: fu('showTom'), run: () => listTasks(tom, false) });
+  btns.push({ label: fu('addTom'), run: () => fillTask({ dateKey: tom }) });
+  return btns;
+}
+/** A short reply that only makes sense after what I said last. Returns true if handled. */
+function followUp(text) {
+  const { date, time, rest } = leftover(text);
+  if (rest || time) return false;
+  const recent = convo && Date.now() - convo.at < 15 * 60 * 1000;
+  const tired = recent && (convo.kind === 'sleep' || ['tired', 'lazy', 'bored', 'sad', 'stressed', 'distracted'].includes(convo.mood));
+  const tom = addDays(todayISO(), 1);
+  if (date === tom && tired) { convo = null; say(fu('restTomorrow'), tomorrowButtons()); return true; }
+  if (date) { say(date === tom ? fu('tomorrowOnly') : tr('listHead', { when: fmtDay(date), n: (store.tasks || []).filter(x => toISODate(x.dateKey) === date).length, filter: '' }), date === tom ? tomorrowButtons() : [{ label: tr('show'), run: () => listTasks(date, false) }]); return true; }
+  if (recent && convo.kind === 'mood' && new RegExp(`^(?:(?:${ACCEPT})\\s?)+$`).test(normText(text).replace(/[!.?,،]+/g, '').trim())) {
+    convo = null;
+    const left = todaysPending();
+    const btns = [{ label: fu('b10'), run: () => { store.study.start(); say(mt('started10')); } }];
+    if (left.length) btns.push({ label: fu('bEasy'), run: () => easiestTask(left) });
+    say(fu('letsGo'), btns);
+    return true;
+  }
+  return false;
+}
+
 /** Handle small talk. Returns the words left after a greeting (to run as a command), or null if fully handled. */
 function smallTalk(text) {
+  if (followUp(text)) return null;
   const isCmd = new Ctx(text).has(`${V.add}|${V.done}|${V.del}|${V.move}|${V.list}|${V.help}|تايمر|timer|امتحان|exam|خطه|plan|سجل|log`);
   const chat = chatMatch(text, { fuzzy: !isCmd });
   if (chat) { chatReply(chat); return null; }
@@ -1276,6 +1341,7 @@ async function handle(text) {
   const hasVerb = c.has(V.add);
   const probe = new Ctx(text);
   const hasWhen = !!parseDate(probe) || !!parseTime(probe);
+  if (hasWhen && !hasVerb && !leftover(text).rest) return followUp(text) || say(tr('whatNow'), [], true);
   if (hasVerb || hasWhen) return addTask(c);
 
   const hit = kbFind(text);
