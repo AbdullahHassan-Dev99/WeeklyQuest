@@ -7,7 +7,7 @@ import { store, on } from './store.js';
 import { settings, calcLevel } from './settings.js';
 const calcLevelNum = xp => calcLevel(xp).level;
 import { getLang } from './i18n.js';
-import { toISODate, todayISO, parseISODate, addDays, daysUntil } from './dates.js';
+import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
 
@@ -64,6 +64,9 @@ const TX = {
 <li><b>Timer:</b> <i>start timer on study physics</i> · <i>pause timer</i> · <i>stop timer</i></li>
 <li><b>Study log:</b> <i>log 45 minutes physics</i> · <i>how much did I study today?</i></li>
 <li><b>Plan:</b> <i>make a study plan for the physics exam</i></li>
+<li><b>Repeat:</b> <i>add gym every day at 7pm</i> · <i>reading every Saturday and Tuesday for a month</i></li>
+<li><b>All at once:</b> <i>move all today's tasks to tomorrow</i> · <i>mark all done</i> · <i>delete all done tasks</i></li>
+<li><b>Overview:</b> <i>what did I miss?</i> · <i>how many tasks today?</i> · <i>what do I have this week?</i> · <i>what did I do today?</i></li>
 <li><b>Advice:</b> <i>what should I do now?</i> · <i>what should I study?</i> · <i>when is gym?</i></li>
 <li><b>Talk naturally:</b> <i>add gym tomorrow at 6 and delete reading</i> · then <i>move it to 8</i> / <i>delete it</i></li>
 </ul>
@@ -128,6 +131,9 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
 <li><b>التايمر:</b> <i>شغل التايمر على مذاكرة فيزيا</i> · <i>وقف التايمر</i> · <i>اقفل التايمر</i></li>
 <li><b>تسجيل مذاكرة:</b> <i>سجل 45 دقيقة فيزيا</i> · <i>ذاكرت قد إيه النهاردة؟</i></li>
 <li><b>خطة:</b> <i>اعملي خطة مذاكرة لامتحان الفيزيا</i></li>
+<li><b>تكرار:</b> <i>ضيف جيم كل يوم الساعة 7 بالليل</i> · <i>قراية كل سبت وتلات لمدة شهر</i></li>
+<li><b>مرة واحدة:</b> <i>أجل كل مهام النهاردة لبكرة</i> · <i>خلصت كل حاجة</i> · <i>امسح كل المهام اللي خلصت</i></li>
+<li><b>نظرة عامة:</b> <i>إيه اللي فاتني؟</i> · <i>عندي كام مهمة؟</i> · <i>الأسبوع ده عندي إيه؟</i> · <i>عملت إيه النهاردة؟</i></li>
 <li><b>نصيحة:</b> <i>أعمل إيه دلوقتي؟</i> · <i>أذاكر إيه؟</i> · <i>الجيم إمتى؟</i></li>
 <li><b>اتكلم براحتك:</b> <i>ضيف جيم بكرة الساعة 6 وامسح القراية</i> · وبعدها <i>أجلها للساعة 8</i> / <i>امسحها</i></li>
 </ul>
@@ -559,7 +565,7 @@ const MOODS = {
   stressed: 'متوتر|متوتره|قلقان|قلقانه|خايف|خايفه|مضغوط|مضغوطه|مرعوب|stress|stressed|anxious|worried|scared|nervous|panic',
   sad: 'زعلان|زعلانه|مضايق|مضايقه|حزين|حزينه|مخنوق|مخنوقه|مكتئب|sad|upset|depressed',
   distracted: 'مش\\sمركز|مش\\sمركزه|مش\\sعارف\\sاركز|مشتت|مشتته|سرحان|can.?t\\sfocus|distracted|unfocused',
-  happy: 'مبسوط|مبسوطه|فرحان|فرحانه|مبسوط\\sاوي|الحمد\\sلله\\sخلصت|happy|great\\sday|proud|excited',
+  happy: 'نجحت|عديت\\sالامتحان|جبت\\sالدرجه|جبت\\sالفول\\sمارك|قفلت|i\\spassed|passed\\smy|aced|مبسوط|مبسوطه|فرحان|فرحانه|مبسوط\\sاوي|الحمد\\sلله\\sخلصت|happy|great\\sday|proud|excited',
   motivate: 'حفزني|شجعني|حمسني|محتاج\\sتشجيع|محتاج\\sتحفيز|قولي\\sكلمه\\sحلوه|motivate\\sme|encourage\\sme|cheer\\sme\\sup|need\\smotivation',
 };
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -1026,7 +1032,8 @@ const KW = ['خلصت', 'امسح', 'احذف', 'الغي', 'انقل', 'ضيف�
   'مذاكره', 'بومودورو', 'ساعدني', 'مساعده', 'عايز', 'عاوز', 'اجلها', 'خلصتها', 'امسحها',
   'delete', 'remove', 'finish', 'finished', 'complete', 'reschedule', 'postpone', 'schedule', 'remind', 'timer', 'pomodoro', 'tasks', 'exams', 'start'];
 const NOFIX = new Set(['remote', 'finnish', 'times', 'timed', 'tiger', 'timber', 'smart', 'stare', 'stars', 'stark', 'masks', 'tanks', 'talks', 'tacks', 'remain', 'starts',
-  'محتار', 'امسك', 'عارف', 'عايش', 'عاوزه', 'عايزه', 'خلصنا', 'مهامك']);
+  'محتار', 'امسك', 'عارف', 'عايش', 'عاوزه', 'عايزه', 'خلصنا', 'مهامك', 'اللي', 'الغيت', 'دلوقتي', 'النهارده', 'امبارح', 'الجاي', 'عشان', 'علشان', 'كمان', 'ازاي', 'اذاي',
+  'فاتني', 'خلصها', 'المذاكره', 'مذاكرتي', 'مهامي', 'امتحاني', 'تايمري', 'there', 'these', 'those', 'where', 'other', 'start', 'stars']);
 function near(a, b) { // Damerau distance ≤ 1, same first letter
   if (a === b || a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return a === b;
   let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
@@ -1150,6 +1157,189 @@ function guessFallback(text) {
   return null;
 }
 
+// ══════════════════════════════════════════════════════
+//  MORE: repeating tasks, bulk actions, overviews
+// ══════════════════════════════════════════════════════
+const MORE_TX = {
+  ar: {
+    repAdded: '🔁 ضيفت <b>{name}</b> {n} مرات: {when}{time}.', repDaily: 'كل يوم من {a} لـ {b}', repDays: 'كل {days} لحد {b}',
+    moveAllQ: 'أنقل {n} مهام من {from} لـ {to}؟', moveAllDone: '📅 نقلت {n} مهام لـ {to}.', nothingToMove: 'مفيش مهام فاضلة {from} 👍',
+    doneAllQ: 'أعلّم على {n} مهام {when} إنها خلصت؟', doneAllDone: '✅ علمت على {n} مهام (+{xp} XP) 🎉', nothingLeft: 'مفيش مهام فاضلة {when} 🎉',
+    delDoneQ: 'أمسح {n} مهام خلصت {when}؟', delAllQ: '⚠️ أمسح كل مهام {when} ({n})؟', delAllDone: '🗑️ مسحت {n} مهام.', nothingToDel: 'مفيش مهام أمسحها {when}.',
+    count: '{when} عندك <b>{n}</b> مهام، خلصت منهم {done} وفاضل <b>{left}</b>.', countNone: '{when} مفيش مهام.',
+    overdue: 'فاتك <b>{n}</b> مهام من الأيام اللي فاتت:', overdueNone: 'مفيش حاجة فايتاك 👏 إنت ماشي تمام.', overdueMove: '📅 انقلهم للنهاردة',
+    week: '{title}: <b>{n}</b> مهام، فاضل {left}.', weekThis: 'الأسبوع ده', weekNext: 'الأسبوع الجاي', weekEmpty: 'مفيش مهام {title}.',
+    prog: '<b>{when}</b>: خلصت <b>{done}</b> من {total} مهام (+{xp} XP){study}.', progStudy: '، وذاكرت {time}', progNone: '{when} لسه مخلصتش مهام. يلا نبدأ بحاجة صغيرة 💪',
+    progBetter: 'أحسن من امبارح 📈', progWeek: '<b>الأسبوع ده</b>: خلصت <b>{done}</b> مهام (+{xp} XP)، وذاكرت {time}. أحسن يوم: {best}.',
+    studiedWeek: '📊 ذاكرت {time} آخر 7 أيام.',
+    yes: '✅ أيوه', no: 'لا',
+  },
+  en: {
+    repAdded: '🔁 Added <b>{name}</b> {n} times: {when}{time}.', repDaily: 'every day from {a} to {b}', repDays: 'every {days} until {b}',
+    moveAllQ: 'Move {n} task(s) from {from} to {to}?', moveAllDone: '📅 Moved {n} task(s) to {to}.', nothingToMove: 'Nothing left {from} 👍',
+    doneAllQ: 'Mark {n} task(s) {when} as done?', doneAllDone: '✅ Marked {n} task(s) done (+{xp} XP) 🎉', nothingLeft: 'Nothing left {when} 🎉',
+    delDoneQ: 'Delete {n} finished task(s) {when}?', delAllQ: '⚠️ Delete ALL {n} task(s) {when}?', delAllDone: '🗑️ Deleted {n} task(s).', nothingToDel: 'Nothing to delete {when}.',
+    count: '{when} you have <b>{n}</b> task(s): {done} done, <b>{left}</b> left.', countNone: 'No tasks {when}.',
+    overdue: 'You missed <b>{n}</b> task(s) from earlier days:', overdueNone: 'Nothing overdue 👏 You\'re on track.', overdueMove: '📅 Move them to today',
+    week: '{title}: <b>{n}</b> task(s), {left} left.', weekThis: 'This week', weekNext: 'Next week', weekEmpty: 'No tasks {title}.',
+    prog: '<b>{when}</b>: you finished <b>{done}</b> of {total} task(s) (+{xp} XP){study}.', progStudy: ' and studied {time}', progNone: 'No tasks finished {when} yet. Let\'s start with something small 💪',
+    progBetter: 'Better than yesterday 📈', progWeek: '<b>This week</b>: <b>{done}</b> task(s) done (+{xp} XP), studied {time}. Best day: {best}.',
+    studiedWeek: '📊 You studied {time} in the last 7 days.',
+    yes: '✅ Yes', no: 'No',
+  },
+};
+const mo = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), MORE_TX[L][k] ?? MORE_TX.en[k]);
+const tasksOn = iso => (store.tasks || []).filter(x => toISODate(x.dateKey) === iso);
+const ALL = 'كل|كله|كلها|جميع|all|everything|every\\sthing';
+
+// ── Repeating tasks: "كل يوم", "كل سبت وتلات", "every monday", "for 2 weeks" ──
+function parseRepeat(c) {
+  const wd = WD.flat().join('|');
+  let days = null;
+  let r = c.take(`(?:كل|every|each)\\s(?:يوم\\s)?(?:وال|و|ال)?(?:${wd})s?(?:(?:\\s|,\\s?)(?:and\\s)?(?:وال|و|ال)?(?:${wd})s?)*`);
+  if (!r && (r = c.take(`(?:كل\\sيوم|يوميا|كل\\sالايام|every\\sday|everyday|daily|each\\sday)`))) days = [0, 1, 2, 3, 4, 5, 6];
+  else if (r) {
+    const found = new Set();
+    r.text.split(/[\s,]+/).forEach(w => {
+      const base = w.replace(/^(?:وال|و|ال)/, '').replace(/s$/, '');
+      const i = WD.findIndex(list => list.includes(base) || list.includes(w));
+      if (i >= 0) found.add(i);
+    });
+    if (found.size) days = [...found].sort();
+  }
+  if (!days) return null;
+  // How long: "لمدة 3 أسابيع", "لمدة شهر", "for 2 weeks", "for 10 days"
+  let span = days.length === 7 ? 7 : 28;
+  const d = c.take(`(?:لمده|for)\\s(?:(?<n>\\d{1,2})\\s)?(?<u>يوم|ايام|اسبوع|اسابيع|اسبوعين|شهر|شهرين|days?|weeks?|months?|a\\sweek|a\\smonth)`);
+  if (d) {
+    const n = Number(d.g.n || 1), u = d.g.u;
+    span = /اسبوعين/.test(u) ? 14 : /شهرين/.test(u) ? 60 : /اسبوع|اسابيع|week/.test(u) ? n * 7 : /شهر|month/.test(u) ? n * 30 : n;
+  }
+  return { days, span: Math.min(Math.max(span, 1), 90) };
+}
+function repeatDates(rep, start) {
+  const out = [];
+  for (let i = 0; i < rep.span && out.length < 60; i++) {
+    const iso = addDays(start, i);
+    if (rep.days.includes(parseISODate(iso).getDay())) out.push(iso);
+  }
+  return out;
+}
+async function saveRepeating(d) {
+  const dates = repeatDates(d.repeat, d.dateKey);
+  if (!dates.length) return say(tr('error', { msg: '—' }));
+  const base = { name: d.name.slice(0, 120), priority: d.priority, categoryId: d.categoryId || null, startTime: d.time?.start || null, endTime: d.time?.end || null };
+  const ids = [];
+  for (const dateKey of dates) ids.push(await store.api.createTask({ ...base, dateKey }));
+  lastTaskId = ids[0];
+  lastAction = { undo: async () => { for (const id of ids) await store.api.deleteTask(id); } };
+  const dayNames = d.repeat.days.map(i => parseISODate(addDays('2023-01-01', i)).toLocaleDateString(loc(), { weekday: 'long' })).join(L === 'ar' ? ' و' : ', ');
+  const when = d.repeat.days.length === 7 ? mo('repDaily', { a: fmtDay(dates[0]), b: fmtDay(dates[dates.length - 1]) }) : mo('repDays', { days: dayNames, b: fmtDay(dates[dates.length - 1]) });
+  const time = base.startTime ? ' ' + tr('at', { t: fmtClock(base.startTime) }) : '';
+  say(mo('repAdded', { name: esc(base.name), n: ids.length, when: esc(when), time }), undoBtns({ dateKey: dates[0] }));
+}
+
+// ── Bulk actions ──
+function confirmBtns(run) {
+  return [{ label: mo('yes'), run }, { label: mo('no'), run: () => say(tr('cancelled')) }];
+}
+function moveAll(text) {
+  const c = new Ctx(text);
+  let from = todayISO(), list;
+  const overdue = c.take(`فاتني|فاتتني|اللي\\sفات|المتاخر|المتاخره|متاخر|متاخره|overdue|missed|late`);
+  if (overdue) list = overdueTasks();
+  else {
+    const src = c.take(`امبارح|yesterday`) ? addDays(todayISO(), -1) : (c.take(`${PRE}(?:نهارد[هه]|انهارد[هه])|اليوم\\sده|today`), todayISO());
+    from = src;
+    list = tasksOn(src).filter(x => !x.done);
+  }
+  const to = parseDate(c) || (overdue ? todayISO() : addDays(todayISO(), 1));
+  const fromTxt = overdue ? (L === 'ar' ? 'المتأخر' : 'overdue') : fmtDay(from);
+  if (!list.length) return say(mo('nothingToMove', { from: fromTxt }));
+  say(mo('moveAllQ', { n: list.length, from: fromTxt, to: fmtDay(to) }), confirmBtns(async () => {
+    const back = list.map(t => [t.id, toISODate(t.dateKey)]);
+    for (const t of list) await store.api.updateTask(t.id, { dateKey: to });
+    lastAction = { undo: async () => { for (const [id, d] of back) await store.api.updateTask(id, { dateKey: d }); } };
+    say(mo('moveAllDone', { n: list.length, to: fmtDay(to) }), [{ label: tr('undo'), run: () => doUndo() }, { label: tr('show'), run: () => store.api.showDay(to) }]);
+  }));
+}
+function doneAll(c) {
+  const iso = parseDate(c) || todayISO();
+  const list = tasksOn(iso).filter(x => !x.done);
+  if (!list.length) return say(mo('nothingLeft', { when: fmtDay(iso) }));
+  say(mo('doneAllQ', { n: list.length, when: fmtDay(iso) }), confirmBtns(async () => {
+    for (const t of list) await store.api.toggleTask(t);
+    const xp = list.reduce((a, t) => a + (Number((store.tasks || []).find(x => x.id === t.id)?.xpAwarded) || 0), 0);
+    lastAction = { undo: async () => { for (const t of list) { const now = (store.tasks || []).find(x => x.id === t.id); if (now?.done) await store.api.toggleTask(now); } } };
+    say(mo('doneAllDone', { n: list.length, xp }), [{ label: tr('undo'), run: () => doUndo() }]);
+  }));
+}
+function deleteAll(c) {
+  const onlyDone = c.has(`اللي\\sخلصت|اللي\\sخلصتها|اللي\\sخلصو|اللي\\sخلصوا|المتخلصه|الخلصانه|done|completed|finished`);
+  const iso = parseDate(c) || todayISO();
+  const list = tasksOn(iso).filter(x => !onlyDone || x.done);
+  if (!list.length) return say(mo('nothingToDel', { when: fmtDay(iso) }));
+  say(mo(onlyDone ? 'delDoneQ' : 'delAllQ', { n: list.length, when: fmtDay(iso) }), [
+    { label: '🗑️ ' + mo('yes').replace('✅ ', ''), danger: true, run: async () => {
+      for (const t of list) await store.api.deleteTask(t.id);
+      lastAction = null;
+      say(mo('delAllDone', { n: list.length }));
+    } },
+    { label: mo('no'), run: () => say(tr('cancelled')) },
+  ]);
+}
+
+// ── Overviews ──
+function overdueTasks() {
+  const today = todayISO(), from = addDays(today, -30);
+  return (store.tasks || []).filter(x => { const d = toISODate(x.dateKey); return !x.done && d < today && d >= from; })
+    .sort((a, b) => toISODate(a.dateKey).localeCompare(toISODate(b.dateKey)));
+}
+function showOverdue() {
+  const list = overdueTasks();
+  if (!list.length) return say(mo('overdueNone'));
+  const rows = list.slice(0, 10).map(x => `<li>⬜ ${esc(x.name)} <span class="ai-sub">· ${esc(fmtDay(toISODate(x.dateKey)))}</span></li>`).join('');
+  say(`${mo('overdue', { n: list.length })}<ul class="ai-list">${rows}</ul>`, [{ label: mo('overdueMove'), run: () => moveAll('overdue') }]);
+}
+function countTasks(c) {
+  const iso = parseDate(c) || todayISO();
+  const list = tasksOn(iso), done = list.filter(x => x.done).length;
+  if (!list.length) return say(mo('countNone', { when: fmtDay(iso) }));
+  say(mo('count', { when: fmtDay(iso), n: list.length, done, left: list.length - done }), [{ label: tr('show'), run: () => listTasks(iso, false) }]);
+}
+function showWeek(next) {
+  const days = next ? weekDays(1) : weekDays(0).filter(d => d >= todayISO());
+  const title = mo(next ? 'weekNext' : 'weekThis');
+  const all = days.flatMap(tasksOn);
+  if (!all.length) return say(mo('weekEmpty', { title: title.toLowerCase() }));
+  const rows = days.map(d => {
+    const list = tasksOn(d).sort((a, b) => (a.startTime || '99').localeCompare(b.startTime || '99'));
+    if (!list.length) return '';
+    return `<li><b>${esc(fmtDay(d))}</b>: ${list.map(x => `${x.done ? '✅' : '⬜'} ${esc(x.name)}${x.startTime ? ` <span class="ai-time">${fmtClock(x.startTime)}</span>` : ''}`).join('، ')}</li>`;
+  }).join('');
+  say(`${mo('week', { title, n: all.length, left: all.filter(x => !x.done).length })}<ul class="ai-list">${rows}</ul>`);
+}
+function dayStats(iso) {
+  const list = tasksOn(iso), done = list.filter(x => x.done);
+  return { total: list.length, done: done.length, xp: done.reduce((a, x) => a + (Number(x.xpAwarded) || 0), 0), min: minutesOn(iso) };
+}
+function showProgress(c) {
+  if (c.has(`(?:ال)?اسبوع|week`)) {
+    const days = weekDays(0).filter(d => d <= todayISO());
+    const st2 = days.map(d => ({ d, ...dayStats(d) }));
+    const sum = k => st2.reduce((a, x) => a + x[k], 0);
+    const best = [...st2].sort((a, b) => b.xp - a.xp || b.min - a.min)[0];
+    return say(mo('progWeek', { done: sum('done'), xp: sum('xp'), time: fmtMinutes(sum('min')), best: best && (best.xp || best.min) ? esc(fmtDay(best.d)) : '—' }));
+  }
+  const iso = parseDate(c) || todayISO();
+  const s = dayStats(iso);
+  if (!s.done && s.min < 1) return say(mo('progNone', { when: fmtDay(iso) }), todaysPending().length ? [{ label: L === 'ar' ? '🎯 أعمل إيه دلوقتي؟' : '🎯 What now?', run: () => whatNow() }] : []);
+  let line = mo('prog', { when: fmtDay(iso), done: s.done, total: s.total, xp: s.xp, study: s.min ? mo('progStudy', { time: fmtMinutes(s.min) }) : '' });
+  if (iso === todayISO()) { const y = dayStats(addDays(iso, -1)); if (s.xp > y.xp && y.total) line += ' ' + mo('progBetter'); }
+  const names = tasksOn(iso).filter(x => x.done).slice(0, 8).map(x => `<li>✅ ${esc(x.name)}</li>`).join('');
+  say(line + (names ? `<ul class="ai-list">${names}</ul>` : ''));
+}
+
 // ── Questions about the site ("how do I…", "what is XP") ──
 const QW = 'ازاي|اذاي|ازاى|ازاي|كيف|يعني\\sايه|يعني\\sاي|ايه\\sهو|ايه\\sهي|ايه\\sهما|ايه\\sفايده|ايه\\sلازمه|فين|ليه|اقدر|ينفع|ممكن\\sاعرف|عايز\\sاعرف|عاوز\\sاعرف|اشرح|اشرحلي|فهمني|وضحلي|عرفني|how|what\\sis|what\\sare|what\\sdoes|what\\u0027?s\\sa|where|why|can\\si|explain|tell\\sme\\sabout';
 const KBX = {
@@ -1189,7 +1379,7 @@ async function handle(text) {
 
   // ── Advice: what now / what to study ──
   if (c.has(`اذاكر\\s(?:ايه|اي)|ذاكر\\sايه|اذاكر\\sانهي\\sماده|المفروض\\sاذاكر|what\\sshould\\si\\sstudy|what\\sto\\sstudy|which\\ssubject`) && n.length < 40) return whatToStudy();
-  if (c.has(`اعمل\\s(?:ايه|اي)|ابدا\\s(?:بايه|باي)|ايه\\sاللي\\sبعد\\sكده|ايه\\sالجاي|الخطوه\\sالجايه|المهمه\\sالجايه|what\\snow|what\\sshould\\si\\sdo|what\\u0027?s\\snext|what\\snext|next\\stask|what\\sdo\\si\\sdo`) && n.length < 40) return whatNow();
+  if (c.has(`اعمل\\s(?:ايه|اي)|ابدا\\s(?:بايه|باي)|ايه\\sاللي\\sبعد\\sكده|ايه\\sالجاي|الخطوه\\sالجايه|المهمه\\sالجايه|what\\snow|what\\sshould\\si\\sdo|what\\u0027?s\\snext|what\\snext|next\\stask|what\\sdo\\si\\sdo|اهم\\s(?:حاجه|مهمه)|most\\simportant|top\\spriority`) && n.length < 40) return whatNow();
 
   if (c.has(V.help) && n.length < 30) return say(tr('help'));
   if (c.has(V.undo) && n.length < 25) return doUndo();
@@ -1270,6 +1460,22 @@ async function handle(text) {
 
   // ── Exams ──
   if (c.has(`(?:ال)?امتحان|(?:ال)?امتحانات|امتحاناتي|(?:ال)?اختبار|exam|exams|test|quiz|midterm|final`)) return examCommand(c);
+
+  // ── Bulk actions ──
+  if (c.has(ALL) && c.has(`مهام|المهام|حاجه|الحاجات|tasks|everything|كله|كلها`) || c.has(`كل\\s(?:اللي|المتاخر)|everything|all\\s(?:my\\s)?tasks|all\\soverdue`)) {
+    if (c.has(V.move) && !c.has(`^(?:${V.add})`)) return moveAll(text);
+    if (c.has(V.del)) return deleteAll(c);
+    if (c.has(V.done) && !c.has(`^(?:${V.add})\\s`)) return doneAll(c);
+  }
+
+  // ── Overviews ──
+  if (c.has(`فاتني|فاتتني|ايه\\sاللي\\sفات|المتاخر|متاخر\\sفيه|اتاخرت\\sفي|overdue|missed|behind`) && !c.has(`${V.add}|${V.del}`)) return showOverdue();
+  if (c.has(`كام\\s(?:مهمه|مهام|تاسك|حاجه)|عدد\\s(?:المهام|مهامي)|how\\smany\\s(?:tasks|things)`)) return countTasks(c);
+  if (c.has(`عملت\\sايه|عملت\\sاي|انجزت\\sايه|انجازاتي|انجازي|اللي\\sعملته|what\\sdid\\si\\s(?:do|get\\sdone|finish)|my\\sprogress|how\\sdid\\si\\sdo|how\\sam\\si\\sdoing`)) return showProgress(c);
+  if (c.has(`(?:ال)?اسبوع\\s(?:ده|دا|الجاي)|(?:this|next)\\sweek`) && c.has(`${V.list}|عندي|ايه|what|have|show`) && !c.has(`${V.add}|${V.move}|${V.del}`)) return showWeek(c.has(`الجاي|next`));
+  if (c.has(`(?:ذاكرت|studied|study)`) && c.has(`(?:ال)?اسبوع|week`) && c.has(`قد\\sايه|كام|how\\smuch|how\\slong`)) {
+    return say(mo('studiedWeek', { time: fmtMinutes(minutesInDays(Array.from({ length: 7 }, (_, i) => addDays(todayISO(), -i)))) }));
+  }
 
   // ── When is a task ──
   if (c.has(`امتي|امته|ميعاد|معاد|when`) && !c.has(`${V.add}|${V.del}|${V.done}|${V.move}|${V.undoneV}`)) return whenIs(c);
@@ -1390,7 +1596,8 @@ function shiftEnd(task, newStart) {
 
 async function addTask(c) {
   c.take(V.add);
-  const dateKey = parseDate(c);
+  const repeat = parseRepeat(c);
+  const dateKey = parseDate(c) || (repeat ? todayISO() : null);
   const time = parseTime(c, { allowBare: true });
   const priority = parsePriority(c);
   const subj = parseSubject(c);
@@ -1400,7 +1607,7 @@ async function addTask(c) {
   // undefined = not said (ask), null = "none"
   return fillTask({
     name: name || undefined, dateKey: dateKey || undefined, time: time || undefined,
-    priority: priority || undefined, categoryId: subj ? subj.id : hasSubjects() ? undefined : null,
+    priority: priority || undefined, categoryId: subj ? subj.id : hasSubjects() ? undefined : null, repeat,
   });
 }
 
@@ -1427,6 +1634,7 @@ function fillTask(d) {
 }
 
 async function saveTask(d) {
+  if (d.repeat) return saveRepeating(d);
   const { name, dateKey, priority } = d;
   const subj = (store.categories || []).find(x => x.id === d.categoryId);
   const fields = { name: name.slice(0, 120), dateKey, priority, categoryId: d.categoryId || null, startTime: d.time?.start || null, endTime: d.time?.end || null };
@@ -1756,4 +1964,4 @@ export function stopAssistant() {
 }
 
 // For tests
-export const _test = { parseDate, parseTime, parsePriority, Ctx, clean, findTasks, handle, LEAD, TRAIL, splitCommands, fixTypos, expandPronouns, kbFind, chatMatch };
+export const _test = { parseDate, parseTime, parsePriority, Ctx, clean, findTasks, handle, LEAD, TRAIL, splitCommands, fixTypos, expandPronouns, kbFind, chatMatch, parseRepeat };
