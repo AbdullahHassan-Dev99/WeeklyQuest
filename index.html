@@ -214,6 +214,10 @@
         </div>
       </div>
 
+      <div id="filter-note" class="filter-note hidden">
+        <span id="filter-note-text"></span>
+        <button class="btn btn-outline btn-sm" id="clear-filters-btn" data-i18n="clearFilters">Show all</button>
+      </div>
       <div id="view-schedule-table-container" class="schedule-view-section">
         <div class="table-container glass">
           <div class="table-responsive">
@@ -245,6 +249,7 @@
             <span data-i18n="untimed">📌 Anytime / Untimed Quests</span>
             <span class="untimed-badge" id="untimed-count">0</span>
           </div>
+          <p class="untimed-note" data-i18n="untimedNote">These have no time, so they are not on the hourly grid. Press ⏰ to give one a time.</p>
           <div class="untimed-list" id="untimed-list"></div>
         </div>
         <div class="timetable-grid glass" id="timetable-grid"></div>

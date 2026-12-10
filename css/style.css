@@ -1440,3 +1440,42 @@ button.link { background: none; border: none; padding: 0; font: inherit; font-si
   .tab-btn span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .view-switch-btn { flex: 1 1 0; min-width: 0; padding-inline: 4px; font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* ══════ Hourly timetable fixes ══════ */
+.time-label { white-space: nowrap; }
+.time-row { grid-template-columns: 96px 1fr; }
+.current-time-marker::before { inset-inline-start: 91px; }
+.time-slot { cursor: pointer; min-width: 0; padding-inline-end: 130px; }
+.time-slot > * { cursor: auto; }
+.timetable-quest-card { min-width: 0; flex-wrap: wrap; row-gap: 6px; }
+.timetable-quest-card .t-quest-name { min-width: 120px; overflow-wrap: anywhere; }
+.timetable-quest-card .table-actions { flex-shrink: 0; }
+.untimed-note { margin: -4px 0 12px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; }
+.set-time-btn { color: var(--neon-cyan); }
+@media (hover: none) {
+  .time-slot-add-btn { opacity: 0.75; }
+}
+@media (max-width: 680px) {
+  .time-row { grid-template-columns: 62px 1fr; }
+  .time-label { padding: 8px 6px; font-size: 0.68rem; }
+  .current-time-marker::before { inset-inline-start: 57px; }
+  .time-slot { padding-inline-end: 8px; }
+  .time-slot-add-btn { position: static; transform: none; align-self: flex-start; opacity: 0.75; }
+}
+
+.filter-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-block-end: 14px; padding: 10px 14px; border-radius: 12px;
+  background: rgba(251,191,36,0.08); border: 1px solid rgba(251,191,36,0.35);
+  color: var(--text-secondary); font-size: 0.88rem;
+}
+@media (max-width: 680px) {
+  .time-row { grid-template-columns: 74px 1fr; }
+  .time-label { white-space: nowrap; font-size: 0.66rem; padding-inline: 4px; }
+  .current-time-marker::before { inset-inline-start: 69px; }
+}
+@media (max-width: 680px) {
+  /* Keep toasts above the bottom tab bar */
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); inset-inline: 12px; justify-content: center; }
+  .xp-popup { top: 70px; }
+}

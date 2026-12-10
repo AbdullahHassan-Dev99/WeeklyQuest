@@ -576,6 +576,17 @@ function renderActiveScheduleView() {
   if (currentScheduleView === 'table') renderScheduleTable();
   else if (currentScheduleView === 'timetable') renderTimetableGrid();
   else renderCardsView();
+  // Tell the user when filters hide tasks, so an "empty" day isn't a mystery
+  const hidden = allTasks.filter(tk => matchesDate(tk, selectedDateKey)).length - getSelectedDayTasks().length;
+  $('filter-note').classList.toggle('hidden', hidden <= 0);
+  if (hidden > 0) $('filter-note-text').textContent = t('filteredOut', { n: hidden });
+}
+
+function clearFilters() {
+  filterState = { priority: 'all', category: 'all', status: 'all' };
+  ['priority-filter', 'status-filter'].forEach(id => $(id).querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.value === 'all')));
+  $('category-filter').value = 'all';
+  renderActiveScheduleView();
 }
 
 // ──── VIEW 1: TABLE ────
@@ -627,7 +638,20 @@ function renderTimetableGrid() {
   $('untimed-quests-box').classList.toggle('hidden', !loose.length);
   $('untimed-count').textContent = t('questsN', { n: loose.length });
   $('untimed-list').innerHTML = '';
-  loose.forEach(task => $('untimed-list').appendChild(createTimetableQuestCard(task)));
+  loose.forEach(task => {
+    const card = createTimetableQuestCard(task);
+    if (!task.startTime) {
+      const btn = document.createElement('button');
+      btn.className = 'task-action-btn set-time-btn';
+      btn.title = t('setTime');
+      btn.textContent = '⏰';
+      btn.addEventListener('click', () => { openEditTask(task); $('task-start').focus(); });
+      card.querySelector('.table-actions')?.prepend(btn);
+    } else {
+      card.title = t('outsideHours', { from: formatHourLabel(startHour), to: formatHourLabel(endHour) });
+    }
+    $('untimed-list').appendChild(card);
+  });
 
   const isToday = selectedDateKey === todayISO();
   const now = new Date();
@@ -644,7 +668,10 @@ function renderTimetableGrid() {
     }
     const slot = document.createElement('div');
     slot.className = 'time-slot';
-    timed.filter(tk => parseInt(tk.startTime, 10) === h).forEach(task => slot.appendChild(createTimetableQuestCard(task)));
+    const here = timed.filter(tk => parseInt(tk.startTime, 10) === h);
+    here.forEach(task => slot.appendChild(createTimetableQuestCard(task)));
+    // Clicking an empty part of an hour adds a task at that hour (works on phones too)
+    slot.addEventListener('click', e => { if (e.target === slot) openAddTask(selectedDateKey, hourStr); });
     const addBtn = document.createElement('button');
     addBtn.className = 'time-slot-add-btn';
     addBtn.textContent = t('addAt', { time: hourStr });
@@ -736,6 +763,7 @@ function setupScheduleControls() {
     renderActiveScheduleView();
   });
   $('category-filter').addEventListener('change', e => { filterState.category = e.target.value; renderActiveScheduleView(); });
+  $('clear-filters-btn').addEventListener('click', clearFilters);
 }
 
 function changeSelectedDate(delta) {
