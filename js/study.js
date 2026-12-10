@@ -145,9 +145,20 @@ function loadTimer() {
     const s = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
     if (s && s.mode) return s;
   } catch (e) {}
-  return { mode: 'focus', status: 'idle', endsAt: 0, remainingMs: 0, durationMin: 0, cycle: 0, subjectId: '', taskId: '', startedAt: 0 };
+  return freshTimer();
 }
-function persist() { localStorage.setItem(TIMER_KEY, JSON.stringify(timer)); }
+function persist() { timer.v = (timer.v || 0) + 1; timer.uid = store.user?.uid || timer.uid || ''; localStorage.setItem(TIMER_KEY, JSON.stringify(timer)); }
+
+// The timer lives in localStorage, shared by every open tab of the app.
+// Pick up changes another tab made so only one tab finishes a session.
+function syncFromStorage() {
+  try {
+    const s = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+    if (s && s.mode && (s.v || 0) > (timer.v || 0)) { timer = s; return true; }
+  } catch (e) {}
+  return false;
+}
+function freshTimer() { return { mode: 'focus', status: 'idle', endsAt: 0, remainingMs: 0, durationMin: 0, cycle: 0, subjectId: '', taskId: '', startedAt: 0 }; }
 
 const modeMinutes = mode => mode === 'focus' ? settings.pomodoro.focus : mode === 'short' ? settings.pomodoro.shortBreak : settings.pomodoro.longBreak;
 
@@ -200,6 +211,7 @@ function resetTimer() {
 }
 
 function elapsedFocusMinutes() {
+  if (timer.status === 'idle') return 0;
   const total = timer.durationMin * 60000;
   return Math.floor((total - remainingMs()) / 60000);
 }
@@ -215,6 +227,9 @@ async function recordSession(minutes, kind, subjectId, taskId, startedAt, xp = 0
 }
 
 async function finishMode(skipped = false) {
+  syncFromStorage();
+  // Another tab may already have finished this run
+  if (!skipped && !(timer.status === 'running' && Date.now() >= timer.endsAt)) { renderTimer(); return; }
   const p = settings.pomodoro;
   if (timer.mode === 'focus') {
     const minutes = skipped ? elapsedFocusMinutes() : timer.durationMin;
@@ -250,8 +265,15 @@ async function finishMode(skipped = false) {
   renderTimer();
 }
 
+let finishing = false;
 function tick() {
-  if (timer.status === 'running' && Date.now() >= timer.endsAt) { finishMode(false); return; }
+  if (finishing) return;
+  if (timer.status === 'running' && Date.now() >= timer.endsAt) {
+    // Every open tab ticks; a small random delay lets the first one claim the finish
+    finishing = true;
+    setTimeout(() => finishMode(false).finally(() => { finishing = false; }), Math.floor(Math.random() * 200));
+    return;
+  }
   renderTimerTime();
 }
 
@@ -327,14 +349,24 @@ function setupTimerUI() {
     persist();
   });
   $('timer-pill')?.addEventListener('click', () => document.querySelector('.tab-btn[data-tab="study"]')?.click());
+  $('log-minutes').addEventListener('keydown', e => { if (e.key === 'Enter') $('log-btn').click(); });
   $('log-btn').addEventListener('click', async () => {
     const min = Math.round(Number($('log-minutes').value));
-    if (!min || min < 1 || min > 1440) return;
+    if (!min || min < 1 || min > 1440) { toast(t('logInvalid'), '⚠️'); $('log-minutes').focus(); return; }
+    if ($('log-btn').disabled) return;
+    $('log-btn').disabled = true;
+    // Count it for today even if it started before midnight
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    const start = Math.max(Date.now() - min * 60000, midnight.getTime());
     try {
-      await recordSession(min, 'manual', $('log-subject').value, null, Date.now() - min * 60000);
+      await recordSession(min, 'manual', $('log-subject').value, null, start);
       $('log-minutes').value = '';
       toast(t('loggedMin', { min }), '✍️');
     } catch (e) { toast(t('saveFailed', { msg: e.message }), '⚠️'); }
+    finally { $('log-btn').disabled = false; }
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === TIMER_KEY && syncFromStorage()) renderTimer();
   });
 }
 
@@ -393,8 +425,10 @@ function renderExams() {
     card.querySelector('.edit-btn').addEventListener('click', () => openExamModal(e));
     card.querySelector('.delete-btn').addEventListener('click', async () => {
       if (!confirm(t('confirmDeleteExam'))) return;
-      await deleteDoc(doc(db, 'users', store.user.uid, 'exams', e.id));
-      toast(t('examDeleted'), '🗑️');
+      try {
+        await deleteDoc(doc(db, 'users', store.user.uid, 'exams', e.id));
+        toast(t('examDeleted'), '🗑️');
+      } catch (err) { toast(t('saveFailed', { msg: err.message }), '⚠️'); }
     });
     list.appendChild(card);
   });
@@ -421,17 +455,21 @@ function setupExamUI() {
   $('close-exam-modal').addEventListener('click', close);
   $('cancel-exam').addEventListener('click', close);
   $('save-exam').addEventListener('click', async () => {
+    if ($('save-exam').disabled) return;
     const title = $('exam-title').value.trim();
     const date = toISODate($('exam-date').value);
     if (!title || !date) { $('exam-error').textContent = t('titleRequired'); $('exam-error').classList.remove('hidden'); return; }
     const payload = { title, date, subjectId: $('exam-subject').value || null, time: $('exam-time').value || null, notes: $('exam-notes').value.trim() || null };
+    $('save-exam').disabled = true;
     try {
       if (editingExamId) await updateDoc(doc(db, 'users', store.user.uid, 'exams', editingExamId), payload);
       else await addDoc(collection(db, 'users', store.user.uid, 'exams'), payload);
       close();
       toast(t('examSaved'), '📝');
     } catch (e) { $('exam-error').textContent = t('saveFailed', { msg: e.message }); $('exam-error').classList.remove('hidden'); }
+    finally { $('save-exam').disabled = false; }
   });
+  $('exam-title').addEventListener('keydown', e => { if (e.key === 'Enter') $('save-exam').click(); });
 }
 
 // ══════════════════════════════════════════════════════
@@ -482,8 +520,12 @@ export function initStudyUI() {
     on('settings', renderStudyTab);
     on('lang', renderStudyTab);
   }
+  // The timer on this device may belong to someone who signed out
+  syncFromStorage();
+  if (timer.uid && store.user && timer.uid !== store.user.uid) { timer = freshTimer(); persist(); }
+  else if (!timer.uid && store.user && timer.status !== 'idle') persist();   // older saved timer: tag its owner
   // A timer left running while the app was closed may already be over
-  if (timer.status === 'running' && Date.now() >= timer.endsAt) finishMode(false);
+  if (timer.status === 'running' && Date.now() >= timer.endsAt) tick();
   clearInterval(tickHandle);
   tickHandle = setInterval(tick, 500);
   renderStudyTab();

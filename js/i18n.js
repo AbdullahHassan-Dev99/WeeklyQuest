@@ -24,7 +24,7 @@ const DICT = {
     somethingWrong: 'Something went wrong. Try again.',
 
     // Tabs / header
-    tabSchedule: 'My Tasks', tabStudy: 'Study', tabWeekly: 'Weekly Recap', tabStats: 'My Stats', tabPartner: 'Study Buddy',
+    tabSchedule: 'My Tasks', tabStudy: 'Study', tabWeekly: 'My Week', tabStats: 'My Stats', tabPartner: 'Study Buddy',
     settings: 'Settings', logout: 'Logout', language: 'العربية', enableNotifs: 'Enable notifications',
     notifsOn: 'Notifications enabled', notifsBlocked: 'Notifications are blocked in your browser settings.',
     notifsUnsupported: 'This browser does not support notifications.', chooseTheme: '🎨 Choose Theme',
@@ -33,7 +33,7 @@ const DICT = {
     // Schedule
     dailySchedule: '📅 Daily Schedule', pickDate: '🗓️ Pick Date', today: 'Today', prev: '← Prev', next: 'Next →',
     todayLabel: 'Today:', addTask: '+ Add Task', subjects: '📚 Subjects',
-    viewTable: 'Schedule Table', viewTimetable: 'Hourly Timetable', viewCards: 'Cards View',
+    viewTable: 'Table', viewTimetable: 'By Hour', viewCards: 'Cards',
     priority: 'Priority:', subjectLbl: 'Subject:', status: 'Status:', all: 'All', pending: 'Pending', done: 'Done',
     allSubjects: 'All Subjects', thTime: '⏰ Time', thQuest: '⚔️ Quest & Notes', thSubject: '📚 Subject',
     thPrio: '⚡ Priority / XP', thStatus: '📊 Status', thActions: 'Actions',
@@ -75,7 +75,7 @@ const DICT = {
     save: 'Save', examSaved: 'Exam saved!', examDeleted: 'Exam deleted.', confirmDeleteExam: 'Delete this exam?', titleRequired: 'Title and date are required.',
 
     // Weekly
-    weekInReview: 'Week in Review', totalXp: 'Total XP', starsEarned: 'Stars Earned', currentLevel: 'Current Level',
+    weekInReview: 'Weekly Recap', totalXp: 'Total XP', starsEarned: 'Stars Earned', currentLevel: 'Current Level',
     tasksCompleted: 'Tasks Completed', pctDone: '{pct}% Done', benefits: 'Benefits Gained', negative: 'Negative Feedback',
     levelProg: 'Level Progression', improvements: 'How I Improved', noBenefits: 'No benefits recorded yet.',
     noNegative: 'Nothing negative noted.', noImprovements: 'No improvements recorded yet.',
@@ -159,7 +159,7 @@ const DICT = {
     guideTabsHead: 'What each tab does',
     gtSchedule: '📋 <b>My Tasks</b>: your plan for each day.',
     gtStudy: '🍅 <b>Study</b>: focus timer, exams countdown and subject progress.',
-    gtWeekly: '🗓️ <b>Weekly Recap</b>: your week at a glance, level and badges.',
+    gtWeekly: '🗓️ <b>My Week</b>: your week at a glance, level and badges.',
     gtStats: '📊 <b>My Stats</b>: charts of how much you studied and when.',
     gtPartner: '🤝 <b>Study Buddy</b>: connect with a friend and see each other’s progress.',
     guideTopHead: 'The icons at the top',
@@ -174,6 +174,10 @@ const DICT = {
     hintWeekly: 'A summary of your week: XP per day, your level, badges and notes.',
     hintStats: 'Charts of your study time. Hover over any bar to see the exact number.',
     hintPartner: 'Copy your code and send it to a friend, or paste theirs, to follow each other.',
+    endBeforeStart: 'End time must be after the start time.', endNeedsStart: 'Add a start time too.',
+    subjectExists: '"{name}" already exists.', logInvalid: 'Enter minutes between 1 and 1440.',
+    confirmDisconnect: 'Disconnect from {name}? You will stop seeing each other\'s progress.',
+    copyFailed: 'Copy this code: {code}', hoursMin: '{h}h {m}m',
     hideHint: 'Hide',
   },
 
@@ -201,7 +205,7 @@ const DICT = {
     notifsUnsupported: 'المتصفح ده مش بيدعم الإشعارات.', chooseTheme: '🎨 اختار الثيم',
     streakTitle: 'أيام ورا بعض',
 
-    dailySchedule: '📅 جدول اليوم', pickDate: '🗓️ اختار يوم', today: 'النهارده', prev: '→ اللي فات', next: 'اللي جاي ←',
+    dailySchedule: '📅 جدول اليوم', pickDate: '🗓️ اختار يوم', today: 'النهارده', prev: '→ قبل', next: 'بعد ←',
     todayLabel: 'النهارده:', addTask: '+ مهمة جديدة', subjects: '📚 المواد',
     viewTable: 'جدول', viewTimetable: 'بالساعة', viewCards: 'كروت',
     priority: 'الأولوية:', subjectLbl: 'المادة:', status: 'الحالة:', all: 'الكل', pending: 'لسه', done: 'خلصت',
@@ -242,7 +246,7 @@ const DICT = {
     newExam: 'امتحان جديد', editExam: 'تعديل الامتحان', examTitle: 'اسم الامتحان *', examTitlePh: 'مثلاً: ميدترم فيزيا', time: 'الساعة',
     save: 'احفظ', examSaved: 'الامتحان اتحفظ!', examDeleted: 'الامتحان اتمسح.', confirmDeleteExam: 'تمسح الامتحان ده؟', titleRequired: 'لازم الاسم والتاريخ.',
 
-    weekInReview: 'مراجعة الأسبوع', totalXp: 'مجموع الـ XP', starsEarned: 'النجوم', currentLevel: 'الليفل',
+    weekInReview: 'ملخص الأسبوع', totalXp: 'مجموع الـ XP', starsEarned: 'النجوم', currentLevel: 'الليفل',
     tasksCompleted: 'المهام اللي خلصت', pctDone: '{pct}% خلص', benefits: 'استفدت إيه', negative: 'السلبيات',
     levelProg: 'تقدّم الليفل', improvements: 'اتحسنت في إيه', noBenefits: 'لسه مكتبتش حاجة.',
     noNegative: 'مفيش سلبيات.', noImprovements: 'لسه مكتبتش حاجة.',
@@ -336,6 +340,10 @@ const DICT = {
     hintWeekly: 'ملخص أسبوعك: الـ XP كل يوم، الليفل، الإنجازات والملاحظات.',
     hintStats: 'رسومات لوقت مذاكرتك. قف بالماوس على أي عمود يظهرلك الرقم بالظبط.',
     hintPartner: 'انسخ الكود بتاعك وابعته لصاحبك، أو الصق الكود بتاعه، عشان تتابعوا بعض.',
+    endBeforeStart: 'وقت النهاية لازم يكون بعد وقت البداية.', endNeedsStart: 'حط وقت البداية كمان.',
+    subjectExists: '"{name}" موجودة قبل كده.', logInvalid: 'اكتب عدد دقايق من 1 لـ 1440.',
+    confirmDisconnect: 'تفصل الربط مع {name}؟ مش هتشوفوا تقدّم بعض تاني.',
+    copyFailed: 'انسخ الكود ده: {code}', hoursMin: '{h} س {m} د',
     hideHint: 'إخفاء',
   },
 };

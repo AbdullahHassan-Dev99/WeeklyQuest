@@ -32,7 +32,7 @@ function bindTips(svg) {
 }
 
 const fmtHour = h => new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: 'numeric' });
-const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} ${t('minutes')}`;
+const fmtMin = m => m >= 60 ? t('hoursMin', { h: Math.floor(m / 60), m: m % 60 }) : `${m} ${t('minutes')}`;
 
 function niceMax(v) {
   if (v <= 30) return 30;

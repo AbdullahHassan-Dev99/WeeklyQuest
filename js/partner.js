@@ -43,6 +43,13 @@ export function weekTotals(tasks, sessions) {
   return { xp, done: done.length, total: wTasks.length, minutes, hours: +(minutes / 60).toFixed(1) };
 }
 
+// My display name: the profile is the source of truth (the auth user can lag behind)
+const myName = () => (store.profile?.displayName || store.user?.displayName || (store.user?.email || '').split('@')[0] || '').trim();
+const initials = name => {
+  const w = String(name || '?').trim().split(/\s+/).filter(Boolean);
+  return (w.length > 1 ? [...w[0]][0] + [...w[1]][0] : [...(w[0] || '?')].slice(0, 2).join('')).toUpperCase();
+};
+
 const challengeValue = (ch, totals) => ch.type === 'xp' ? totals.xp : ch.type === 'tasks' ? totals.done : totals.hours;
 const thisWeekId = () => weekDays(0)[0];
 
@@ -169,7 +176,7 @@ export function renderPartnerView() {
   const name = pr.displayName || partners.find(p => p.id === selectedId)?.name || '?';
   const theirs = weekTotals(pData.tasks, pData.sessions);
   const lv = calcLevel(pr.totalXP || 0);
-  $('partner-avatar').textContent = name.slice(0, 2).toUpperCase();
+  $('partner-avatar').textContent = initials(name);
   $('partner-name').textContent = name;
   $('partner-level-label').textContent = `${t('level')} ${lv.level} — ${lv.name} · 🔥 ${pr.streak || 0}`;
   $('partner-xp').textContent = theirs.xp;
@@ -179,7 +186,7 @@ export function renderPartnerView() {
   renderStatus();
 
   const first = s => (s || '').split(' ')[0];
-  $('h2h-you-name').textContent = first(store.user?.displayName) || t('you');
+  $('h2h-you-name').textContent = first(myName()) || t('you');
   $('h2h-partner-name').textContent = first(name);
   [['xp', mine.xp, theirs.xp], ['hrs', mine.hours, theirs.hours]].forEach(([k, a, b]) => {
     const total = a + b || 1;
@@ -210,9 +217,14 @@ function renderChallengeForm() {
 // ══════════════════════════════════════════════════════
 //  ACTIONS
 // ══════════════════════════════════════════════════════
+let connecting = false;
 async function connect() {
   const code = $('partner-code-input').value.trim().toUpperCase();
-  if (!code) return;
+  if (!code || connecting) return;
+  connecting = true;
+  try { await doConnect(code); } finally { connecting = false; }
+}
+async function doConnect(code) {
   const showErr = msg => { $('connect-error').textContent = msg; $('connect-error').classList.remove('hidden'); };
   $('connect-error').classList.add('hidden');
   const me = store.user;
@@ -222,7 +234,7 @@ async function connect() {
     const pid = snap.data().uid;
     if (pid === me.uid) { showErr(t('ownCode')); return; }
     // 1) prove I know their code → they let me read their data
-    await setDoc(doc(db, 'users', pid, 'partners', me.uid), { name: me.displayName || '', code, since: serverTimestamp() });
+    await setDoc(doc(db, 'users', pid, 'partners', me.uid), { name: myName(), code, since: serverTimestamp() });
     const pSnap = await getDoc(doc(db, 'users', pid));
     if (!pSnap.exists()) { showErr(t('partnerNotFound')); return; }
     const pname = pSnap.data().displayName || '';
@@ -238,6 +250,8 @@ async function connect() {
 
 async function disconnect() {
   if (!selectedId) return;
+  const pname = pData.profile?.displayName || partners.find(p => p.id === selectedId)?.name || '';
+  if (!confirm(t('confirmDisconnect', { name: pname }))) return;
   const pid = selectedId, uid = store.user.uid;
   await Promise.allSettled([
     deleteDoc(doc(db, 'users', uid, 'partners', pid)),
@@ -254,7 +268,7 @@ async function nudge() {
   const wait = settings.partner.nudgeCooldownMin * 60000 - (Date.now() - last);
   if (wait > 0) { toast(t('nudgeCooldown', { min: Math.ceil(wait / 60000) }), '⏳'); return; }
   try {
-    await addDoc(collection(db, 'users', selectedId, 'nudges'), { fromUid: store.user.uid, fromName: store.user.displayName || '', at: serverTimestamp() });
+    await addDoc(collection(db, 'users', selectedId, 'nudges'), { fromUid: store.user.uid, fromName: myName(), at: serverTimestamp() });
     localStorage.setItem(key, String(Date.now()));
     toast(t('nudgeSent', { name: pData.profile?.displayName || '' }), '👊');
   } catch (e) {
@@ -279,9 +293,22 @@ let uiReady = false;
 export function initPartnerUI() {
   if (uiReady) return;
   uiReady = true;
-  $('copy-code-btn').addEventListener('click', () => {
-    navigator.clipboard.writeText($('invite-code-text').textContent).then(() => toast(t('codeCopied'), '📋'));
+  $('copy-code-btn').addEventListener('click', async () => {
+    const code = $('invite-code-text').textContent.trim();
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch (e) {
+      // Older browsers / non-secure pages: copy through a hidden text box
+      const ta = Object.assign(document.createElement('textarea'), { value: code });
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (!ok) { toast(t('copyFailed', { code }), '📋'); return; }
+    }
+    toast(t('codeCopied'), '📋');
   });
+  $('partner-code-input').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
   $('connect-partner-btn').addEventListener('click', connect);
   $('disconnect-partner-btn').addEventListener('click', disconnect);
   $('nudge-btn').addEventListener('click', nudge);

@@ -188,13 +188,19 @@ $('login-btn').addEventListener('click', async () => {
 });
 $('login-password').addEventListener('keydown', e => { if (e.key === 'Enter') $('login-btn').click(); });
 
+// While an account is being created the app waits for its profile to be written,
+// so the first screen already has the user's name and settings.
+let pendingRegistration = null;
+
 $('register-btn').addEventListener('click', async () => {
   const name = $('reg-name').value.trim(), email = $('reg-email').value.trim(), pass = $('reg-password').value;
   $('reg-error').classList.add('hidden');
   if (!name || !email || !pass) { showAuthError('reg-error', t('fillAll')); return; }
   if (pass.length < 6) { showAuthError('reg-error', t('passShort')); return; }
-  try {
-    $('register-btn').textContent = t('creating');
+  if ($('register-btn').disabled) return;
+  $('register-btn').disabled = true;
+  $('register-btn').textContent = t('creating');
+  pendingRegistration = (async () => {
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     await updateProfile(cred.user, { displayName: name });
     await setDoc(doc(db, 'users', cred.user.uid), {
@@ -203,12 +209,19 @@ $('register-btn').addEventListener('click', async () => {
       hasPartner: false, level: 1, createdAt: serverTimestamp(),
       settings: { ...settings, language: getLang() },
     });
+  })();
+  try {
+    await pendingRegistration;
   } catch (e) {
     showAuthError('reg-error', friendlyAuthError(e.code));
-  } finally { $('register-btn').textContent = t('createAccount'); }
+  } finally {
+    pendingRegistration = null;
+    $('register-btn').disabled = false;
+    $('register-btn').textContent = t('createAccount');
+  }
 });
 
-$('logout-btn').addEventListener('click', () => signOut(auth));
+$('logout-btn').addEventListener('click', () => { $('user-dropdown').classList.add('hidden'); signOut(auth); });
 
 function showAuthError(id, msg) { const el = $(id); el.textContent = msg; el.classList.remove('hidden'); }
 function friendlyAuthError(code) { const m = t(code); return m === code ? t('somethingWrong') : m; }
@@ -222,6 +235,8 @@ function teardown() {
 
 onAuthStateChanged(auth, async user => {
   if (user) {
+    if (pendingRegistration) await pendingRegistration.catch(() => {});
+    if (auth.currentUser !== user) return;   // signed out meanwhile
     currentUser = user;
     $('auth-overlay').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -229,6 +244,9 @@ onAuthStateChanged(auth, async user => {
   } else {
     currentUser = null;
     teardown();
+    document.title = 'WeeklyQuest';
+    ['user-dropdown', 'theme-dropdown'].forEach(id => $(id).classList.add('hidden'));
+    document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden'));
     $('auth-overlay').classList.remove('hidden');
     $('app').classList.add('hidden');
   }
@@ -241,8 +259,15 @@ let appWired = false;
 
 async function initApp() {
   selectedDateKey = todayISO();
-  const snap = await getDoc(doc(db, 'users', currentUser.uid));
+  const uref = doc(db, 'users', currentUser.uid);
+  const snap = await getDoc(uref);
   userProfile = snap.exists() ? snap.data() : {};
+  if (!snap.exists()) {
+    // An account whose profile was never written: create it so later updates work
+    const base = { displayName: currentUser.displayName || '', email: currentUser.email || '', totalXP: 0, totalTasks: 0, createdAt: serverTimestamp() };
+    await setDoc(uref, base, { merge: true }).catch(e => console.error('profile create', e));
+    userProfile = { ...base };
+  }
   applySettingsFromProfile(userProfile);
   currentScheduleView = localStorage.getItem('wq_schedule_view') || settings.defaultView;
 
@@ -426,7 +451,9 @@ function renderCategoryManager() {
     item.querySelector('.cat-del-btn').addEventListener('click', () => deleteCategory(c.id));
     item.querySelector('.cat-target').addEventListener('change', async e => {
       const v = e.target.value === '' ? 0 : Math.max(0, Math.min(168, Number(e.target.value) || 0));
-      await updateDoc(doc(db, 'users', currentUser.uid, 'categories', c.id), { weeklyTarget: v });
+      e.target.value = v || '';
+      try { await updateDoc(doc(db, 'users', currentUser.uid, 'categories', c.id), { weeklyTarget: v }); }
+      catch (err) { showToast(t('saveFailed', { msg: err.message }), '⚠️'); return; }
       c.weeklyTarget = v;
       emit('categories');
       showToast(t('targetSaved'), '🎯');
@@ -441,23 +468,35 @@ function openSubjects() { renderCategoryManager(); $('category-modal').classList
 $('close-category-modal').addEventListener('click', () => $('category-modal').classList.add('hidden'));
 $('close-cat-footer').addEventListener('click', () => $('category-modal').classList.add('hidden'));
 
+let addingSubject = false;
 $('add-category-btn').addEventListener('click', async () => {
   const name = $('new-category-input').value.trim();
   const color = $('new-category-color').value;
   const weeklyTarget = Math.max(0, Math.min(168, Number($('new-category-target').value) || 0));
-  if (!name) return;
-  const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color, weeklyTarget });
-  categories.push({ id: ref.id, name, color, weeklyTarget });
-  $('new-category-input').value = ''; $('new-category-target').value = '';
-  renderCategorySelects(); renderCategoryManager();
-  await updateDoc(doc(db, 'users', currentUser.uid), { categoriesCount: categories.length });
-  emit('categories');
-  showToast(t('subjectAdded'), '📚');
+  if (!name) { $('new-category-input').focus(); return; }
+  if (addingSubject) return;
+  if (categories.some(c => (c.name || '').trim().toLowerCase() === name.toLowerCase())) {
+    showToast(t('subjectExists', { name }), '⚠️'); return;
+  }
+  addingSubject = true;
+  try {
+    const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color, weeklyTarget });
+    categories.push({ id: ref.id, name, color, weeklyTarget });
+    $('new-category-input').value = ''; $('new-category-target').value = '';
+    renderCategorySelects(); renderCategoryManager();
+    emit('categories');
+    showToast(t('subjectAdded'), '📚');
+    setDoc(doc(db, 'users', currentUser.uid), { categoriesCount: categories.length }, { merge: true }).catch(() => {});
+  } catch (err) {
+    showToast(t('saveFailed', { msg: err.message }), '⚠️');
+  } finally { addingSubject = false; }
 });
+['new-category-input', 'new-category-target'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('add-category-btn').click(); }));
 
 async function deleteCategory(id) {
   if (!confirm(t('confirmDeleteSubject'))) return;
-  await deleteDoc(doc(db, 'users', currentUser.uid, 'categories', id));
+  try { await deleteDoc(doc(db, 'users', currentUser.uid, 'categories', id)); }
+  catch (err) { showToast(t('saveFailed', { msg: err.message }), '⚠️'); return; }
   categories = categories.filter(c => c.id !== id);
   renderCategorySelects(); renderCategoryManager(); renderActiveScheduleView();
   emit('categories');
@@ -735,12 +774,21 @@ function renderWeekStrip() {
     card.addEventListener('click', () => selectDate(iso));
     container.appendChild(card);
   }
+  // On phones the strip scrolls sideways: keep the selected day in view
+  const active = container.querySelector('.strip-day-card.active');
+  if (active && container.scrollWidth > container.clientWidth + 1) {
+    const a = active.getBoundingClientRect(), c = container.getBoundingClientRect();
+    container.scrollBy({ left: (a.left + a.width / 2) - (c.left + c.width / 2) });
+  }
 }
 
 // ══════════════════════════════════════════════════════
 //  TASK ACTIONS
 // ══════════════════════════════════════════════════════
+const busyTasks = new Set();
 async function toggleTask(task) {
+  if (busyTasks.has(task.id)) return;     // ignore clicks while the last one is saving
+  busyTasks.add(task.id);
   const nowDone = !task.done;
   const prio = examBoost(task).priority;            // computed before the flip
   const xp = nowDone ? xpFor(prio) : taskXP(task);
@@ -759,10 +807,17 @@ async function toggleTask(task) {
   } catch (err) {
     console.error('Error toggling task:', err);
     showToast(t('saveFailed', { msg: err.message }), '⚠️');
-  }
+  } finally { busyTasks.delete(task.id); }
 }
 
-async function updateUserStats(xpDelta, { tasks = 0, critical = 0 } = {}) {
+// Stat updates are read-modify-write, so run them one at a time
+let statsQueue = Promise.resolve();
+function updateUserStats(xpDelta, extra = {}) {
+  const run = statsQueue.then(() => applyUserStats(xpDelta, extra));
+  statsQueue = run.catch(() => {});
+  return run;
+}
+async function applyUserStats(xpDelta, { tasks = 0, critical = 0 } = {}) {
   const uref = doc(db, 'users', currentUser.uid);
   const snap = await getDoc(uref);
   const data = snap.data() || {};
@@ -770,18 +825,24 @@ async function updateUserStats(xpDelta, { tasks = 0, critical = 0 } = {}) {
   const totalTasks = Math.max(0, (data.totalTasks || 0) + tasks);
   const criticalDone = Math.max(0, (data.criticalDone || 0) + critical);
   const level = calcLevel(totalXP).level;
-  await updateDoc(uref, { totalXP, totalTasks, criticalDone, level });
+  await setDoc(uref, { totalXP, totalTasks, criticalDone, level }, { merge: true });
   userProfile = { ...userProfile, totalXP, totalTasks, criticalDone, level };
   updateHeaderStats();
 }
 
 async function deleteTask(id) {
   if (!confirm(t('confirmDelete'))) return;
+  const task = allTasks.find(tk => tk.id === id);
   allTasks = allTasks.filter(tk => tk.id !== id);
   renderActiveScheduleView(); renderWeekStrip(); updateDayStats();
   try {
     await deleteDoc(doc(db, 'users', currentUser.uid, 'tasks', id));
     showToast(t('questDeleted'), '🗑️');
+    // A finished task gave XP: take it back so XP can't be farmed by complete + delete
+    if (task?.done) {
+      const wasCritical = task.critical ?? task.priority === 'critical';
+      await updateUserStats(-taskXP(task), { tasks: -1, critical: wasCritical ? -1 : 0 });
+    }
   } catch (err) {
     showToast(t('saveFailed', { msg: err.message }), '⚠️');
   }
@@ -828,8 +889,12 @@ function openEditTask(task) {
 function closeTaskModal() { $('task-modal').classList.add('hidden'); }
 
 async function saveTask() {
+  if ($('save-task-btn').disabled) return;    // already saving (double click / Enter)
   const name = $('task-name').value.trim();
   if (!name) { showTaskError(t('nameRequired')); return; }
+  const st = $('task-start').value, en = $('task-end').value;
+  if (en && !st) { showTaskError(t('endNeedsStart')); return; }
+  if (st && en && en <= st) { showTaskError(t('endBeforeStart')); return; }
   const taskDateISO = toISODate($('task-date').value) || selectedDateKey || todayISO();
   const payload = {
     name,
@@ -956,9 +1021,10 @@ function renderNoteList(key, listEl, emptyEl) {
       <span class="wcard-item-text">${escapeHtml(text)}</span>
       <button class="wcard-item-del" title="${t('del')}">✕</button>`;
     li.querySelector('.wcard-item-del').addEventListener('click', async () => {
-      weeklyNotes[key].splice(idx, 1);
-      await saveWeeklyNotes();
+      const removed = weeklyNotes[key].splice(idx, 1);
       renderWeeklyNotesSections();
+      try { await saveWeeklyNotes(); }
+      catch (err) { weeklyNotes[key].splice(idx, 0, ...removed); renderWeeklyNotesSections(); showToast(t('saveFailed', { msg: err.message }), '⚠️'); }
     });
     listEl.appendChild(li);
   });
@@ -973,15 +1039,23 @@ document.querySelectorAll('.wcard-add-btn').forEach(btn => btn.addEventListener(
 }));
 $('close-weekly-item-modal').addEventListener('click', () => $('weekly-item-modal').classList.add('hidden'));
 $('cancel-weekly-item').addEventListener('click', () => $('weekly-item-modal').classList.add('hidden'));
+let savingNote = false;
 $('save-weekly-item').addEventListener('click', async () => {
   const text = $('weekly-item-text').value.trim();
-  if (!text || !weeklyItemSection) return;
-  (weeklyNotes[weeklyItemSection] ||= []).push(text);
-  await saveWeeklyNotes();
-  $('weekly-item-modal').classList.add('hidden');
-  renderWeeklyNotesSections();
-  showToast(t('entrySaved'), '✅');
+  if (!text || !weeklyItemSection || savingNote) { $('weekly-item-text').focus(); return; }
+  savingNote = true;
+  const list = (weeklyNotes[weeklyItemSection] ||= []);
+  list.push(text);
+  try {
+    await saveWeeklyNotes();
+    $('weekly-item-modal').classList.add('hidden');
+    showToast(t('entrySaved'), '✅');
+  } catch (err) {
+    list.pop();
+    showToast(t('saveFailed', { msg: err.message }), '⚠️');
+  } finally { savingNote = false; renderWeeklyNotesSections(); }
 });
+$('weekly-item-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('save-weekly-item').click(); } });
 
 $('prev-week-btn').addEventListener('click', () => { currentWeekOffset--; renderWeeklyReview(); });
 $('next-week-btn').addEventListener('click', () => { currentWeekOffset++; renderWeeklyReview(); });
