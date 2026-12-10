@@ -4,7 +4,8 @@
 // study log, questions, study plans). No outside AI service: everything is
 // parsed here in the browser.
 import { store, on } from './store.js';
-import { settings } from './settings.js';
+import { settings, calcLevel } from './settings.js';
+const calcLevelNum = xp => calcLevel(xp).level;
 import { getLang } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
@@ -539,8 +540,8 @@ const todaysPending = () => (store.tasks || []).filter(x => toISODate(x.dateKey)
 // Small talk: greetings, thanks, "how are you", "who are you", goodbye
 const TALK = {
   salam: 'السلام\\sعليكم|سلام\\sعليكم|السلام\\sعليكو|سلام\\sعليكو|سلامو\\sعليكو|سلام',
-  hi: 'اهلا|اهلين|هاي|هلا|مرحبا|ازيك|ازيكو|صباح\\sالخير|صباح\\sالفل|مساء\\sالخير|مسا\\sالخير|يا\\sصاحبي|hi|hello|hey|hiya|yo|good\\smorning|good\\safternoon|good\\sevening',
-  how: 'عامل\\sايه|عامله\\sايه|اخبارك\\sايه|اخبارك|ايه\\sالاخبار|انت\\sكويس|how\\sare\\syou|how\\sare\\su|how\\u0027?s\\sit\\sgoing|what\\u0027?s\\sup|sup',
+  hi: 'الو|اهلا|هالو|هلو|اهلين|هاي|هلا|مرحبا|ازيك|ازيكو|صباح\\sالخير|صباح\\sالفل|مساء\\sالخير|مسا\\sالخير|يا\\sصاحبي|hi|hello|hey|hiya|yo|good\\smorning|good\\safternoon|good\\sevening',
+  how: 'عامل\\s(?:ايه|اي)|عامله\\s(?:ايه|اي)|ازيك\\sعامل\\s(?:ايه|اي)|اخبارك\\sايه|اخبارك|ايه\\sالاخبار|انت\\sكويس|how\\sare\\syou|how\\sare\\su|how\\u0027?s\\sit\\sgoing|what\\u0027?s\\sup|sup',
   thanks: 'شكرا|شكرا\\sليك|متشكر|متشكرين|تسلم|تسلم\\sايدك|ميرسي|thanks|thank\\syou|thx|ty',
   bye: 'مع\\sالسلامه|باي|سلام\\sبقى|يلا\\sسلام|تصبح\\sعلى\\sخير|bye|goodbye|see\\syou|good\\snight',
   ok: 'تمام|اوك|اوكي|ok|okay|كويس|حلو|جميل|ماشي|طيب|عظيم|great|nice|cool|👍',
@@ -696,8 +697,134 @@ function daySummary() {
   return s;
 }
 
+// ══════════════════════════════════════════════════════
+//  CHAT: everyday talk, matched loosely (repeated letters, typos, "يا باشا")
+// ══════════════════════════════════════════════════════
+const CHAT = [
+  { id: 'phone', p: ['الو', 'الو الو', 'انت هنا', 'انت موجود', 'في حد', 'حد هنا', 'حد موجود', 'انت معايا', 'سامعني', 'hello?', 'anyone there', 'are you there', 'you there', 'u there'] },
+  { id: 'how', p: ['عامل ايه', 'عامل اي', 'عامله ايه', 'عاملين ايه', 'ازيك', 'ازيك عامل ايه', 'اخبارك', 'اخبارك ايه', 'ايه الاخبار', 'ايه اخبارك', 'ايه الدنيا', 'الدنيا عامله ايه', 'الدنيا ايه', 'انت كويس', 'انت تمام', 'كله تمام', 'شخبارك', 'كيفك', 'كيف حالك', 'عامل ايه النهارده', 'how are you', 'how r u', 'how are u', 'hru', 'how is it going', 'how are things', 'whats up', 'wassup', 'sup', 'how you doing'] },
+  { id: 'fine', p: ['الحمد لله', 'الحمدلله', 'تمام الحمد لله', 'الحمد لله تمام', 'انا كويس', 'انا تمام', 'انا بخير', 'بخير', 'زي الفل', 'فل', 'فل الفل', 'تمام وانت', 'كويس وانت', 'الحمد لله وانت', 'i am fine', 'im fine', 'i am good', 'im good', 'fine', 'good', 'all good', 'doing well', 'fine and you', 'good and you'] },
+  { id: 'love', p: ['بحبك', 'حبيبي', 'وحشتني', 'انت جميل', 'انت حلو', 'انت عسل', 'عسل', 'قمر', '❤️', '💜', 'i love you', 'love you', 'miss you', 'you are sweet'] },
+  { id: 'praise', p: ['شاطر', 'برافو', 'عاش', 'عاش يا وحش', 'جامد', 'انت جامد', 'تحفه', 'جميل جدا', 'حلو اوي', 'جامد جدا', 'انت جامد اوي', 'فنان', 'ايوه كده', 'good job', 'well done', 'awesome', 'perfect', 'you are the best', 'youre the best', 'amazing', 'great job', 'nice one'] },
+  { id: 'insult', p: ['غبي', 'انت غبي', 'حمار', 'فاشل', 'انت فاشل', 'مبتفهمش', 'انت مبتفهمش', 'رخم', 'stupid', 'you are stupid', 'dumb', 'useless', 'you suck', 'idiot'] },
+  { id: 'sorry', p: ['اسف', 'انا اسف', 'معلش', 'متزعلش', 'سوري', 'sorry', 'my bad', 'i am sorry', 'im sorry'] },
+  { id: 'laugh', p: ['ه', 'هه', 'ههه', 'خخخ', 'lol', 'haha', 'hahaha', 'lmao', '😂', '🤣', '😅', '😄'] },
+  { id: 'yes', p: ['ايوه', 'اه', 'ايوا', 'اكيد', 'طبعا', 'yes', 'yeah', 'yep', 'sure', 'of course'] },
+  { id: 'no', p: ['لا', 'لأ', 'لاء', 'لا شكرا', 'مش عايز', 'no', 'nope', 'no thanks', 'nah'] },
+  { id: 'name', p: ['انت مين', 'مين انت', 'انت ايه', 'انت بتاع ايه', 'who are you', 'what are you', 'اسمك ايه', 'انت اسمك ايه', 'اسمك', 'what is your name', 'whats your name', 'your name'] },
+  { id: 'me', p: ['انا مين', 'اسمي ايه', 'تعرف اسمي', 'انت عارفني', 'تعرفني', 'who am i', 'what is my name', 'whats my name', 'do you know me'] },
+  { id: 'time', p: ['الساعه كام', 'الساعه كام دلوقتي', 'كام الساعه', 'الوقت كام', 'what time is it', 'time now', 'current time'] },
+  { id: 'date', p: ['النهارده ايه', 'النهارده كام', 'النهارده يوم ايه', 'احنا يوم ايه', 'احنا في يوم ايه', 'التاريخ', 'تاريخ النهارده', 'احنا كام في الشهر', 'what day is it', 'whats the date', 'what is the date', 'today date', 'what is today'] },
+  { id: 'back', p: ['رجعت', 'انا رجعت', 'جيت', 'انا جيت', 'انا هنا', 'i am back', 'im back', 'back'] },
+  { id: 'sleep', p: ['هنام', 'رايح انام', 'هروح انام', 'هنام بقى', 'انا هنام', 'نعسان', 'عايز انام', 'going to sleep', 'going to bed', 'sleepy', 'im sleepy'] },
+  { id: 'what', p: ['ايه', '?', '؟', 'ها', 'نعم', 'what', 'huh', 'hmm', 'امم', 'ممم'] },
+];
+const VOC = /\s(?:يا\s?(?:باشا|معلم|عم|صاحبي|حبيبي|برو|بوت|كبير|غالي|نجم|ريس|زعيم|حج|باشمهندس|دكتور|\S+))$|\s(?:bro|man|dude|buddy|bot|mate)$/;
+const squeeze = s => s.replace(/(.)\1+/gu, '$1');
+function chatClean(text) {
+  let s = normText(text).replace(/[!.,،؛;:~"']+/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/[?]+$/, '').trim() || '?';
+  for (let i = 0; i < 2; i++) s = s.replace(VOC, '').trim();
+  return s;
+}
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  }
+  return d[a.length][b.length];
+}
+let chatIndex = null;
+/** Which chat intent a whole short message is, or null. */
+function chatMatch(text, { fuzzy = true } = {}) {
+  const s = chatClean(text);
+  if (!s || s.length > 30 || s.split(' ').length > 5) return null;
+  if (!chatIndex) chatIndex = CHAT.map(c => ({ id: c.id, p: c.p.map(x => { const n = chatClean(x); return { n, q: squeeze(n) }; }) }));
+  const q = squeeze(s);
+  for (const c of chatIndex) if (c.p.some(x => x.n === s || x.q === q)) return c.id;
+  // Close enough: one slip for short phrases, two for longer ones (not for one-letter answers)
+  if (!fuzzy || q.length < 3) return null;
+  let best = null;
+  for (const c of chatIndex) for (const x of c.p) {
+    if (x.q.length < 3 || /[a-z]/.test(x.q) !== /[a-z]/.test(q)) continue;
+    const dist = lev(q, x.q), max = x.q.length <= 4 ? 0 : x.q.length <= 7 ? 1 : 2;
+    if (dist <= max && (!best || dist < best.d)) best = { id: c.id, d: dist };
+  }
+  return best?.id || null;
+}
+const CHAT_TX = {
+  ar: {
+    phone: ['أيوه معاك يا {name} 👋 أقدر أساعدك في إيه؟', 'أنا هنا يا {name} 😊 قولي محتاج إيه.'],
+    how: ['الحمد لله تمام، وإنت عامل إيه يا {name}؟ 😊', 'أنا فل الفل 😄 وإنت أخبارك إيه؟', 'تمام والحمد لله 🙌 وإنت؟'],
+    fine: ['الحمد لله، دايماً يا رب 😊', 'يا رب دايماً كده 🙌', 'حلو أوي 😄'],
+    love: ['وأنا كمان بحب أساعدك 💜', 'ربنا يخليك 😊 يلا نشد حيلنا سوا!', 'إنت اللي عسل 💜'],
+    praise: ['ده من ذوقك 😊 إنت اللي شاطر!', 'شكراً يا {name} 🙌 يلا نكمل؟', 'تسلم 😄 إنت اللي جامد.'],
+    insult: ['معلش لو مفهمتكش 🙏 قولها بطريقة تانية، أو اكتب <b>مساعدة</b> وتشوف أقدر أعمل إيه.', 'حقك عليا 😅 جرب تقولها بشكل تاني وأنا هحاول.'],
+    sorry: ['ولا يهمك خالص 😊', 'مفيش حاجة يا {name} 💜'],
+    laugh: ['😄😄', 'ههههه 😂', '😂 ربنا يسعدك'],
+    yes: ['تمام 👍 قولي محتاج إيه.', 'ماشي 😊 أعملك إيه؟'],
+    no: ['تمام، براحتك 😊 لو احتجت حاجة أنا هنا.', 'ماشي 👍'],
+    name: ['أنا مساعد WeeklyQuest 🤖 ممكن تسميني "كويست" 😄'],
+    time: ['الساعة دلوقتي <b>{time}</b> ⏰'],
+    date: ['النهاردة <b>{date}</b> 📅'],
+    back: ['أهلاً بيك تاني يا {name} 👋', 'نورت يا {name} 😊'],
+    sleep: ['تصبح على خير يا {name} 🌙 النوم بيثبت اللي ذاكرته.', 'نوم الهنا 😴 ارجعلي الصبح نكمل.'],
+    what: ['أيوه؟ 😊 قولي محتاج إيه.', 'معاك 👂 قول.'],
+    me: 'إنت <b>{full}</b> 😄 ليفل {lv} ومعاك {xp} XP{streak}.',
+    tomorrow: 'وبكرة عندك {n} مهمة.',
+  },
+  en: {
+    phone: ['I\'m here, {name} 👋 How can I help?', 'Yes, I\'m listening 😊 What do you need?'],
+    how: ['I\'m good, thanks! How are you, {name}? 😊', 'All good here 😄 How about you?'],
+    fine: ['Glad to hear it 😊', 'Awesome 🙌', 'Nice 😄'],
+    love: ['Aww, I love helping you 💜', 'Thank you 😊 Let\'s get things done together!'],
+    praise: ['Thanks! You\'re the one doing the work 😊', 'Thank you, {name} 🙌 Shall we keep going?'],
+    insult: ['Sorry if I didn\'t get it 🙏 Try saying it another way, or type <b>help</b>.', 'My bad 😅 Say it differently and I\'ll try again.'],
+    sorry: ['No worries at all 😊', 'It\'s fine, {name} 💜'],
+    laugh: ['😄😄', 'Haha 😂'],
+    yes: ['OK 👍 What do you need?', 'Sure 😊 What should I do?'],
+    no: ['OK, no problem 😊 I\'m here if you need me.', 'Alright 👍'],
+    name: ['I\'m the WeeklyQuest assistant 🤖 You can call me "Quest" 😄'],
+    time: ['It\'s <b>{time}</b> now ⏰'],
+    date: ['Today is <b>{date}</b> 📅'],
+    back: ['Welcome back, {name} 👋', 'Good to see you again, {name} 😊'],
+    sleep: ['Good night, {name} 🌙 Sleep helps you remember what you studied.', 'Sleep well 😴 See you tomorrow.'],
+    what: ['Yes? 😊 Tell me what you need.', 'I\'m listening 👂'],
+    me: 'You\'re <b>{full}</b> 😄 Level {lv} with {xp} XP{streak}.',
+    tomorrow: 'Tomorrow you have {n} task(s).',
+  },
+};
+function chatReply(id) {
+  const T2 = CHAT_TX[L], name = firstName();
+  const fill = (s, v = {}) => Object.entries({ name, ...v }).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), s);
+  if (id === 'how') return say(`${fill(pick(T2.how))}<br>${daySummary()}`, [], true);
+  if (id === 'phone' || id === 'back' || id === 'yes' || id === 'what') return say(`${fill(pick(T2[id]))}${id === 'back' ? ' ' + daySummary() : ''}`, [], true);
+  if (id === 'fine') {
+    const left = todaysPending().length;
+    return say(`${fill(pick(T2.fine))} ${left ? daySummary() + '<br>' + tr('whatNow') : ''}`, left ? [{ label: L === 'ar' ? '🎯 أعمل إيه دلوقتي؟' : '🎯 What now?', run: () => whatNow() }] : [], !left);
+  }
+  if (id === 'name') return say(tr('whoAmI'));
+  if (id === 'time') return say(fill(pick(T2.time), { time: new Date().toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' }) }));
+  if (id === 'date') return say(fill(pick(T2.date), { date: new Date().toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }));
+  if (id === 'me') {
+    const xp = store.profile?.totalXP || 0, s = computeStreak().streak;
+    const full = esc(store.profile?.displayName || store.user?.displayName || name);
+    return say(fill(T2.me, { full, lv: calcLevelNum(xp), xp, streak: s ? (L === 'ar' ? `، وسلسلتك 🔥 ${s} يوم` : `, on a 🔥 ${s}-day streak`) : '' }));
+  }
+  if (id === 'sleep') {
+    const n = (store.tasks || []).filter(x => toISODate(x.dateKey) === addDays(todayISO(), 1)).length;
+    return say(`${fill(pick(T2.sleep))}${n ? ' ' + fill(T2.tomorrow, { n }) : ''}`);
+  }
+  return say(fill(pick(T2[id])));
+}
+
 /** Handle small talk. Returns the words left after a greeting (to run as a command), or null if fully handled. */
 function smallTalk(text) {
+  const isCmd = new Ctx(text).has(`${V.add}|${V.done}|${V.del}|${V.move}|${V.list}|${V.help}|تايمر|timer|امتحان|exam|خطه|plan|سجل|log`);
+  const chat = chatMatch(text, { fuzzy: !isCmd });
+  if (chat) { chatReply(chat); return null; }
   const c = new Ctx(text);
   const whole = kind => new RegExp(`^(?:${TALK[kind]})(?:\\s(?:يا\\s\\S+|يا\\sباشا|يا\\sمعلم|there|buddy|bro))?[\\s!.?,،]*$`).test(c.n);
   if (whole('bye') && !/^سلام$/.test(c.n)) { say(tr('bye', { name: firstName() })); return null; }
@@ -1563,4 +1690,4 @@ export function stopAssistant() {
 }
 
 // For tests
-export const _test = { parseDate, parseTime, parsePriority, Ctx, clean, findTasks, handle, LEAD, TRAIL, splitCommands, fixTypos, expandPronouns, kbFind };
+export const _test = { parseDate, parseTime, parsePriority, Ctx, clean, findTasks, handle, LEAD, TRAIL, splitCommands, fixTypos, expandPronouns, kbFind, chatMatch };
