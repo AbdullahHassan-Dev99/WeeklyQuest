@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = {
   partner: { shareStatus: true, allowNudges: true, nudgeCooldownMin: 30 },
   stats: { heatmapWeeks: 26 },
   attachments: { maxFileMB: 15 },
+  assistant: { enabled: true, planSessionMin: 60, planStartHour: 18 },
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -141,6 +142,11 @@ const SCHEMA = [
     { path: 'partner.shareStatus', type: 'check', label: 'setShareStatus' },
     { path: 'partner.allowNudges', type: 'check', label: 'setAllowNudges' },
     { path: 'partner.nudgeCooldownMin', type: 'number', label: 'setNudgeCooldown', min: 0, max: 1440 },
+  ]},
+  { sec: 'secAssistant', fields: [
+    { path: 'assistant.enabled', type: 'check', label: 'setAiEnabled' },
+    { path: 'assistant.planSessionMin', type: 'number', label: 'setAiPlanMin', min: 15, max: 300 },
+    { path: 'assistant.planStartHour', type: 'number', label: 'setAiPlanHour', min: 0, max: 23 },
   ]},
   { sec: 'secFiles', fields: [
     { path: 'attachments.maxFileMB', type: 'number', label: 'setMaxFileMB', min: 1, max: 50 },

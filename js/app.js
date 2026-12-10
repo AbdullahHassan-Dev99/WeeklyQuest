@@ -23,6 +23,7 @@ import { initStats, renderStatsTab } from './stats.js';
 import { startPartner, stopPartner, initPartnerUI, renderPartnerView } from './partner.js';
 import { requestNotifPermission, startReminderLoop, stopReminderLoop } from './notify.js';
 import { initGuide, maybeShowGuide } from './guide.js';
+import { initAssistant, startAssistant, stopAssistant } from './assistant.js';
 import { uploadFile, openAttachment, deleteFilesOf, kindIcon, fmtSize, cleanUrl } from './attachments.js';
 
 // ══════════════════════════════════════════════════════
@@ -74,6 +75,43 @@ Object.defineProperties(store, {
   profile:    { get: () => userProfile, set: v => { userProfile = v; } },
 });
 store.addXP = (delta, extra) => updateUserStats(delta, extra);
+
+// Actions other modules (the assistant) can run, with the same side effects as the UI
+const SUBJECT_COLORS = ['#7c3aed', '#22d3ee', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#60a5fa', '#f87171'];
+store.api = {
+  async createTask(fields) {
+    const dateKey = toISODate(fields.dateKey) || todayISO();
+    const payload = {
+      name: fields.name, startTime: fields.startTime || null, endTime: fields.endTime || null,
+      priority: fields.priority || 'medium', categoryId: fields.categoryId || null, notes: fields.notes || null,
+      dateKey, weekKey: getWeekKeyForDate(dateKey), attachments: [], done: false, createdAt: serverTimestamp(),
+    };
+    const ref = await addDoc(collection(db, 'users', currentUser.uid, 'tasks'), payload);
+    if (!allTasks.some(tk => tk.id === ref.id)) allTasks.push({ id: ref.id, ...payload });
+    renderActiveScheduleView(); renderWeekStrip(); updateDayStats();
+    return ref.id;
+  },
+  async updateTask(id, patch) {
+    const p = { ...patch };
+    if (p.dateKey) { p.dateKey = toISODate(p.dateKey); p.weekKey = getWeekKeyForDate(p.dateKey); }
+    await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', id), p);
+    const local = allTasks.find(tk => tk.id === id);
+    if (local) Object.assign(local, p);
+    renderActiveScheduleView(); renderWeekStrip(); updateDayStats();
+  },
+  toggleTask: task => toggleTask(task),
+  deleteTask: id => deleteTask(id, { ask: false }),
+  async addSubject(name) {
+    const color = SUBJECT_COLORS[categories.length % SUBJECT_COLORS.length];
+    const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color, weeklyTarget: 0 });
+    categories.push({ id: ref.id, name, color, weeklyTarget: 0 });
+    renderCategorySelects(); emit('categories');
+    setDoc(doc(db, 'users', currentUser.uid), { categoriesCount: categories.length }, { merge: true }).catch(() => {});
+    return ref.id;
+  },
+  showDay(iso) { document.querySelector('.tab-btn[data-tab="schedule"]')?.click(); selectDate(iso); },
+  openEditTask: task => openEditTask(task),
+};
 
 const $ = id => document.getElementById(id);
 
@@ -232,7 +270,7 @@ function friendlyAuthError(code) { const m = t(code); return m === code ? t('som
 function teardown() {
   if (tasksUnsub) { tasksUnsub(); tasksUnsub = null; }
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
-  stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop();
+  stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop(); stopAssistant();
   allTasks = []; categories = []; userProfile = null;
 }
 
@@ -284,6 +322,7 @@ async function initApp() {
     initStats();
     initGuide();
     initPartnerUI();
+    initAssistant();
     on('settings', onSettingsChanged);
     on('sessions', () => { updateDayStats(); updateHeaderStats(); if (activeTab() === 'weekly') renderWeeklyReview(); });
     on('exams', () => renderActiveScheduleView());
@@ -299,6 +338,7 @@ async function initApp() {
   startPartner(showToast);
   startReminderLoop();
   maybeShowGuide(currentUser.uid);
+  startAssistant();
 
   renderPriorityOptions();
   updateHeaderStats();
@@ -908,8 +948,8 @@ async function applyUserStats(xpDelta, { tasks = 0, critical = 0 } = {}) {
   updateHeaderStats();
 }
 
-async function deleteTask(id) {
-  if (!confirm(t('confirmDelete'))) return;
+async function deleteTask(id, { ask = true } = {}) {
+  if (ask && !confirm(t('confirmDelete'))) return;
   const task = allTasks.find(tk => tk.id === id);
   allTasks = allTasks.filter(tk => tk.id !== id);
   renderActiveScheduleView(); renderWeekStrip(); updateDayStats();

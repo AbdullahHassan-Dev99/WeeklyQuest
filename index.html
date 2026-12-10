@@ -729,6 +729,22 @@
   <div id="xp-popup" class="xp-popup hidden">+<span id="xp-popup-val">0</span> XP ⚡</div>
   <div id="chart-tip" class="chart-tip hidden"></div>
 
-  <script type="module" src="js/app.js"></script>
+    <!-- Built-in assistant -->
+  <button id="ai-fab" class="ai-fab hidden" type="button" title="Assistant">🤖</button>
+  <div id="ai-panel" class="ai-panel glass hidden" role="dialog" aria-label="Assistant">
+    <div class="ai-head">
+      <span id="ai-title" class="ai-title">🤖 Assistant</span>
+      <button id="ai-clear" class="ai-icon-btn" type="button" title="Clear">🧹</button>
+      <button id="ai-close" class="ai-icon-btn" type="button" title="Close">✕</button>
+    </div>
+    <div id="ai-messages" class="ai-messages"></div>
+    <div id="ai-chips" class="ai-chips"></div>
+    <form id="ai-form" class="ai-form" autocomplete="off">
+      <input id="ai-input" type="text" placeholder="Tell me what to do…" enterkeyhint="send" />
+      <button id="ai-send" class="btn btn-primary" type="submit">➤</button>
+    </form>
+  </div>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

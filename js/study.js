@@ -277,6 +277,30 @@ function tick() {
   renderTimerTime();
 }
 
+// Actions for the assistant
+store.study = {
+  start(task = null, subjectId = '') {
+    if (task) { startFocusForTask(task); return 'started'; }
+    if (timer.mode === 'focus' && timer.status === 'paused') { startTimer(); return 'resumed'; }
+    if (timer.status === 'running') return 'running';
+    timer = { ...timer, mode: 'focus', status: 'idle', subjectId: subjectId || '', taskId: '' };
+    startTimer();
+    return 'started';
+  },
+  pause() { if (timer.status !== 'running') return false; pauseTimer(); return true; },
+  stop() { if (timer.status === 'idle') return false; resetTimer(); return true; },
+  state: () => ({ ...timer, remainingMs: remainingMs() }),
+  async log(min, subjectId = '') {
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    await recordSession(min, 'manual', subjectId, null, Math.max(Date.now() - min * 60000, midnight.getTime()));
+  },
+  async addExam(payload) {
+    const ref = await addDoc(collection(db, 'users', store.user.uid, 'exams'), payload);
+    return ref.id;
+  },
+  deleteExam: id => deleteDoc(doc(db, 'users', store.user.uid, 'exams', id)),
+};
+
 export function startFocusForTask(task) {
   if (timer.status !== 'idle' && timer.mode === 'focus') { toast(t('timerRunning'), '⏳'); return; }
   timer = { ...timer, mode: 'focus', status: 'idle', subjectId: task.categoryId || '', taskId: task.id };
