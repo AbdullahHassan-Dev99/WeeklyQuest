@@ -904,9 +904,19 @@ function fillTaskModal(title, task) {
   $('task-name').focus();
 }
 
+/** Suggested start time for a new task: the next full hour today, 09:00 on other days,
+ *  kept inside the hours the hourly view shows. */
+function defaultStartTime(iso) {
+  const { startHour, endHour } = settings.timetable;
+  let h = iso === todayISO() ? new Date().getHours() + 1 : 9;
+  h = Math.min(Math.max(h, startHour), endHour);
+  return String(h).padStart(2, '0') + ':00';
+}
+
 function openAddTask(initialDate = null, initialStartTime = null) {
   editingTaskId = null;
-  fillTaskModal(t('newQuest'), { dateKey: initialDate, startTime: initialStartTime });
+  const day = initialDate || selectedDateKey || todayISO();
+  fillTaskModal(t('newQuest'), { dateKey: day, startTime: initialStartTime || defaultStartTime(day) });
 }
 
 function openEditTask(task) {
