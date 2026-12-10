@@ -4,13 +4,13 @@ import { getAuth }        from "https://www.gstatic.com/firebasejs/10.12.2/fireb
 import { getFirestore }   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey:            "AIzaSyAq64diHez5YQAhlC1hz_PMAE1Q2mc94E0",
-  authDomain:        "weekly-tracker-c3249.firebaseapp.com",
-  projectId:         "weekly-tracker-c3249",
-  storageBucket:     "weekly-tracker-c3249.firebasestorage.app",
-  messagingSenderId: "775932263263",
-  appId:             "1:775932263263:web:4f89b16d7c6c4a4e8414ea",
-  measurementId:     "G-JRK80HNN8W"
+  apiKey:            "AIzaSyBhgUxodPYKm9YdhXTK9B1OWk8l6WljeS8",
+  authDomain:        "weekly-quest-ee4d2.firebaseapp.com",
+  projectId:         "weekly-quest-ee4d2",
+  storageBucket:     "weekly-quest-ee4d2.firebasestorage.app",
+  messagingSenderId: "188472772495",
+  appId:             "1:188472772495:web:fe22ffc8f77c82793b2dfa",
+  measurementId:     "G-ELCGK8HRG4"
 };
 
 const app  = initializeApp(firebaseConfig);
