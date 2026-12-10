@@ -22,6 +22,7 @@ import { startStudyData, stopStudyData, initStudyUI, stopStudyUI, renderStudyTab
 import { initStats, renderStatsTab } from './stats.js';
 import { startPartner, stopPartner, initPartnerUI, renderPartnerView } from './partner.js';
 import { requestNotifPermission, startReminderLoop, stopReminderLoop } from './notify.js';
+import { initGuide, maybeShowGuide } from './guide.js';
 
 // ══════════════════════════════════════════════════════
 //  BADGES
@@ -245,10 +246,7 @@ async function initApp() {
   applySettingsFromProfile(userProfile);
   currentScheduleView = localStorage.getItem('wq_schedule_view') || settings.defaultView;
 
-  const name = currentUser.displayName || 'Hero';
-  $('user-initials').textContent = name.slice(0, 2).toUpperCase();
-  $('dropdown-name').textContent = name;
-  $('dropdown-email').textContent = currentUser.email;
+  renderIdentity();
 
   if (!appWired) {
     appWired = true;
@@ -256,6 +254,7 @@ async function initApp() {
     setupSettingsModal(showToast);
     initStudyUI();
     initStats();
+    initGuide();
     initPartnerUI();
     on('settings', onSettingsChanged);
     on('sessions', () => { updateDayStats(); updateHeaderStats(); if (activeTab() === 'weekly') renderWeeklyReview(); });
@@ -271,6 +270,7 @@ async function initApp() {
   startStudyData(showToast);
   startPartner(showToast);
   startReminderLoop();
+  maybeShowGuide(currentUser.uid);
 
   renderPriorityOptions();
   updateHeaderStats();
@@ -290,10 +290,54 @@ function watchProfile() {
       lastSettings = JSON.stringify(settings);
       emit('settings');
     }
+    renderIdentity();
     updateHeaderStats();
     renderPartnerView();
   });
 }
+
+// Name shown in the header. The Firestore profile wins: right after sign-up the
+// auth user may not have its displayName yet.
+function displayName() {
+  return (userProfile?.displayName || currentUser?.displayName || (currentUser?.email || '').split('@')[0] || '?').trim();
+}
+function initialsOf(name) {
+  const words = name.split(/\s+/).filter(Boolean);
+  const chars = words.length > 1 ? [...words[0]][0] + [...words[1]][0] : [...name].slice(0, 2).join('');
+  return chars.toUpperCase();
+}
+function renderIdentity() {
+  if (!currentUser) return;
+  const name = displayName();
+  $('user-initials').textContent = initialsOf(name);
+  $('dropdown-name').textContent = name;
+  $('dropdown-email').textContent = currentUser.email;
+}
+
+$('edit-name-btn').addEventListener('click', () => {
+  $('user-dropdown').classList.add('hidden');
+  $('name-input').value = displayName();
+  $('name-modal').classList.remove('hidden');
+  $('name-input').focus();
+});
+const closeNameModal = () => $('name-modal').classList.add('hidden');
+$('close-name-modal').addEventListener('click', closeNameModal);
+$('cancel-name').addEventListener('click', closeNameModal);
+$('name-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('save-name').click(); });
+$('save-name').addEventListener('click', async () => {
+  const name = $('name-input').value.trim().slice(0, 40);
+  if (!name) { $('name-input').focus(); return; }
+  try {
+    await updateProfile(currentUser, { displayName: name });
+    await setDoc(doc(db, 'users', currentUser.uid), { displayName: name }, { merge: true });
+    userProfile = { ...userProfile, displayName: name };
+    renderIdentity();
+    closeNameModal();
+    showToast(t('nameSaved'));
+  } catch (err) {
+    showToast(t('saveFailed', { msg: err.message }), '⚠️');
+  }
+});
 
 function onSettingsChanged() {
   applyStaticTranslations();

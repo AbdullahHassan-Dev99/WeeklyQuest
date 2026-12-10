@@ -114,9 +114,9 @@
       </div>
       <div class="topbar-right">
         <button id="timer-pill" class="timer-pill hidden">🎯 25:00</button>
-        <div class="user-streak-pill" data-i18n-title="streakTitle" title="Day streak"><span id="header-streak">🔥 0</span></div>
-        <div class="user-xp-pill"><span class="xp-icon">⚡</span><span id="header-xp">0 XP</span></div>
-        <div class="user-stars-pill"><span id="header-stars">0 ⭐</span></div>
+        <div class="user-streak-pill help-pill" data-i18n-title="streakTitleLong" title="Day streak" role="button" tabindex="0"><span id="header-streak">🔥 0</span></div>
+        <div class="user-xp-pill help-pill" data-i18n-title="xpTitle" role="button" tabindex="0"><span class="xp-icon">⚡</span><span id="header-xp">0 XP</span></div>
+        <div class="user-stars-pill help-pill" data-i18n-title="starsTitle" role="button" tabindex="0"><span id="header-stars">0 ⭐</span></div>
         <div class="theme-picker-wrap">
           <button class="theme-btn" id="theme-toggle-btn" data-i18n-title="chooseTheme" title="Change Theme"></button>
           <div id="theme-dropdown" class="theme-dropdown hidden">
@@ -128,11 +128,14 @@
             <div class="theme-option" data-theme="matrix"><span class="theme-swatch" style="background:linear-gradient(135deg,#16a34a,#86efac)"></span><span class="theme-label">💻 Matrix</span></div>
           </div>
         </div>
+        <button class="help-btn" id="help-btn" data-i18n-title="helpTitle" title="How it works">?</button>
         <div class="user-avatar" id="user-avatar-btn"><span id="user-initials">?</span></div>
         <div id="user-dropdown" class="user-dropdown glass hidden">
           <p id="dropdown-name" class="dropdown-name"></p>
           <p id="dropdown-email" class="dropdown-email"></p>
           <hr class="dropdown-divider" />
+          <button id="edit-name-btn" class="dropdown-item">✏️ <span data-i18n="editName">Change my name</span></button>
+          <button id="guide-btn" class="dropdown-item">❓ <span data-i18n="guideMenu">How to use</span></button>
           <button id="settings-btn" class="dropdown-item">⚙️ <span data-i18n="settings">Settings</span></button>
           <button id="lang-btn" class="dropdown-item">🌐 <span data-i18n="language">العربية</span></button>
           <button id="notif-btn" class="dropdown-item">🔔 <span data-i18n="enableNotifs">Enable notifications</span></button>
@@ -634,6 +637,37 @@
       <div class="modal-footer">
         <button class="btn btn-outline" id="cancel-exam" data-i18n="cancel">Cancel</button>
         <button class="btn btn-primary" id="save-exam" data-i18n="save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="guide-modal" class="modal-overlay hidden">
+    <div class="modal glass guide-modal">
+      <div class="modal-header">
+        <h3 data-i18n="guideTitle">👋 Welcome!</h3>
+        <button class="modal-close" id="close-guide-modal">✕</button>
+      </div>
+      <div class="modal-body" id="guide-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" id="guide-ok" data-i18n="gotIt">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="name-modal" class="modal-overlay hidden">
+    <div class="modal modal-sm glass">
+      <div class="modal-header">
+        <h3 data-i18n="nameTitle">✏️ Your name</h3>
+        <button class="modal-close" id="close-name-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="input-group">
+          <input type="text" id="name-input" maxlength="40" autocomplete="name" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="cancel-name" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="save-name" data-i18n="save">Save</button>
       </div>
     </div>
   </div>

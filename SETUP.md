@@ -160,6 +160,7 @@ Switch language from the avatar menu, the login screen, or Settings. The whole l
 │   ├── stats.js            # Charts
 │   ├── partner.js          # Partner link, nudges, challenge
 │   ├── notify.js           # Notifications and reminders
+│   ├── guide.js            # First-run guide, tab hints, header help
 │   ├── dates.js, store.js  # Shared helpers
 ├── firestore.rules         # Security rules for Firestore
 └── SETUP.md                # This file
