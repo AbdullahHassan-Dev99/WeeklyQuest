@@ -29,6 +29,12 @@ service cloud.firestore {
       match /exams/{examId}     { allow read, write: if isOwner(userId); }
       match /weeklyNotes/{wk}   { allow read, write: if isOwner(userId); }
 
+      // Task attachments: file info + its pieces (base64 chunks), owner only
+      match /files/{fileId} {
+        allow read, write: if isOwner(userId);
+        match /chunks/{chunkId} { allow read, write: if isOwner(userId); }
+      }
+
       // partners/{otherUid} = "otherUid may read my data".
       // The owner can add/remove anyone. Someone else can add themselves only
       // by presenting the owner's current invite code, and can remove themselves.

@@ -17,12 +17,13 @@ import {
   settings, applySettingsFromProfile, saveSettings, xpFor, taskXP, starsFor, calcLevel, levelsList,
   openSettingsModal, setupSettingsModal,
 } from './settings.js';
-import { toISODate, todayISO, parseISODate, weekStartDate, weekDays, startOfWeek, getWeekKeyForDate } from './dates.js';
+import { toISODate, addDays, todayISO, parseISODate, weekStartDate, weekDays, startOfWeek, getWeekKeyForDate } from './dates.js';
 import { startStudyData, stopStudyData, initStudyUI, stopStudyUI, renderStudyTab, startFocusForTask, examBoost, minutesOn } from './study.js';
 import { initStats, renderStatsTab } from './stats.js';
 import { startPartner, stopPartner, initPartnerUI, renderPartnerView } from './partner.js';
 import { requestNotifPermission, startReminderLoop, stopReminderLoop } from './notify.js';
 import { initGuide, maybeShowGuide } from './guide.js';
+import { uploadFile, openAttachment, deleteFilesOf, kindIcon, fmtSize, cleanUrl } from './attachments.js';
 
 // ══════════════════════════════════════════════════════
 //  BADGES
@@ -61,7 +62,9 @@ let weeklyItemSection  = null;
 let editingTaskId      = null;
 let filterState        = { priority: 'all', category: 'all', status: 'all' };
 let selectedDateKey    = null;
-let currentScheduleView = localStorage.getItem('wq_schedule_view') || settings.defaultView;
+// "cards" was replaced by the week grid
+const normView = v => (v === 'cards' ? 'week' : ['table', 'timetable', 'week'].includes(v) ? v : 'table');
+let currentScheduleView = normView(localStorage.getItem('wq_schedule_view') || settings.defaultView);
 
 // Expose live state to the other modules
 Object.defineProperties(store, {
@@ -269,7 +272,7 @@ async function initApp() {
     userProfile = { ...base };
   }
   applySettingsFromProfile(userProfile);
-  currentScheduleView = localStorage.getItem('wq_schedule_view') || settings.defaultView;
+  currentScheduleView = normView(localStorage.getItem('wq_schedule_view') || settings.defaultView);
 
   renderIdentity();
 
@@ -523,7 +526,10 @@ function loadTasks() {
 }
 
 function getSelectedDayTasks() {
-  let list = allTasks.filter(tk => matchesDate(tk, selectedDateKey));
+  return filterTasks(allTasks.filter(tk => matchesDate(tk, selectedDateKey)));
+}
+
+function filterTasks(list) {
   if (filterState.priority !== 'all') list = list.filter(tk => examBoost(tk).priority === filterState.priority);
   if (filterState.category !== 'all') list = list.filter(tk => tk.categoryId === filterState.category);
   if (filterState.status !== 'all') list = list.filter(tk => filterState.status === 'done' ? tk.done : !tk.done);
@@ -551,12 +557,14 @@ function taskView(task) {
   const prioHtml = `<span class="table-prio-badge" style="background:color-mix(in srgb, var(--prio-${prio}) 14%, transparent);color:var(--text-primary)" ${boost.boosted ? `title="${t('boosted')}"` : ''}>
       <span class="prio-dot" style="background:var(--prio-${prio})"></span>${t(prio).replace(/^\S+\s/, '')}${boost.boosted ? ' ⬆' : ''}
       <span class="table-xp-pill">+${xp} XP</span></span>`;
+  const nAtt = (task.attachments || []).length;
+  const attHtml = nAtt ? `<span class="att-chip" title="${t('attCount', { n: nAtt })}">📎 ${nAtt}</span>` : '';
   const focusMin = task.focusMinutes ? `<span class="focus-min">🍅 ${t('studyMinShort', { min: task.focusMinutes })}</span>` : '';
   const focusBtn = task.done ? '' : `<button class="task-action-btn focus-btn" title="${t('focusOn')}">▶</button>`;
   const actions = `<div class="table-actions">${focusBtn}
       <button class="task-action-btn edit-btn" title="${t('edit')}">✏️</button>
       <button class="task-action-btn delete delete-btn" title="${t('del')}">🗑️</button></div>`;
-  return { cat, prio, xp, catHtml, examHtml, prioHtml, focusMin, actions };
+  return { cat, prio, xp, catHtml, examHtml, prioHtml, focusMin, attHtml, actions };
 }
 
 function bindTaskActions(el, task) {
@@ -571,13 +579,15 @@ function renderActiveScheduleView() {
   updateDateDisplays();
   $('view-schedule-table-container').classList.toggle('hidden', currentScheduleView !== 'table');
   $('view-timetable-container').classList.toggle('hidden', currentScheduleView !== 'timetable');
-  $('view-cards-container').classList.toggle('hidden', currentScheduleView !== 'cards');
+  $('view-week-container').classList.toggle('hidden', currentScheduleView !== 'week');
   document.querySelectorAll('.view-switch-btn').forEach(b => b.classList.toggle('active', b.dataset.view === currentScheduleView));
   if (currentScheduleView === 'table') renderScheduleTable();
   else if (currentScheduleView === 'timetable') renderTimetableGrid();
-  else renderCardsView();
+  else renderWeekGrid();
   // Tell the user when filters hide tasks, so an "empty" day isn't a mystery
-  const hidden = allTasks.filter(tk => matchesDate(tk, selectedDateKey)).length - getSelectedDayTasks().length;
+  const inView = currentScheduleView === 'week' ? weekOf(selectedDateKey) : [selectedDateKey];
+  const all = allTasks.filter(tk => inView.includes(toISODate(tk.dateKey)));
+  const hidden = all.length - filterTasks(all).length;
   $('filter-note').classList.toggle('hidden', hidden <= 0);
   if (hidden > 0) $('filter-note-text').textContent = t('filteredOut', { n: hidden });
 }
@@ -609,7 +619,7 @@ function renderScheduleTable() {
           <div class="table-check ${task.done ? 'checked' : ''}" title="${task.done ? t('markPending') : t('complete')}"></div>
           <span class="table-quest-title">${escapeHtml(task.name)}</span>
         </div>
-        <div class="table-quest-extra">${v.examHtml}${v.focusMin}</div>
+        <div class="table-quest-extra">${v.examHtml}${v.focusMin}${v.attHtml}</div>
         ${task.notes ? `<div class="table-quest-notes">📝 ${escapeHtml(task.notes)}</div>` : ''}
       </td>
       <td>${v.catHtml || '<span style="color:var(--text-muted);font-size:0.75rem">—</span>'}</td>
@@ -691,38 +701,78 @@ function createTimetableQuestCard(task) {
     <div class="table-check ${task.done ? 'checked' : ''}" title="${t('complete')}"></div>
     <span class="t-quest-name">${escapeHtml(task.name)}</span>
     ${task.startTime ? `<span class="t-quest-time">${task.startTime}${task.endTime ? ' - ' + task.endTime : ''}</span>` : ''}
-    ${v.catHtml}${v.examHtml}
+    ${v.catHtml}${v.examHtml}${v.attHtml}
     <span class="table-xp-pill">+${v.xp} XP</span>
     ${v.actions}`;
   bindTaskActions(card, task);
   return card;
 }
 
-// ──── VIEW 3: CARDS ────
-function renderCardsView() {
-  const list = $('task-list');
-  list.querySelectorAll('.task-card').forEach(c => c.remove());
-  const dayTasks = getSelectedDayTasks();
-  $('tasks-empty').classList.toggle('hidden', dayTasks.length > 0);
-  dayTasks.forEach(task => {
-    const v = taskView(task);
-    const card = document.createElement('div');
-    card.className = `task-card ${task.done ? 'done' : ''}`;
-    card.dataset.priority = v.prio;
-    card.innerHTML = `
-      <div class="task-check ${task.done ? 'checked' : ''}"></div>
-      <div class="task-body">
-        <div class="task-name">${escapeHtml(task.name)}</div>
-        <div class="task-meta">
-          ${task.startTime ? `<span class="task-time">⏰ ${task.startTime}${task.endTime ? ' → ' + task.endTime : ''}</span>` : ''}
-          ${v.catHtml}${v.prioHtml}${v.examHtml}${v.focusMin}
-        </div>
-        ${task.notes ? `<div class="task-notes">📝 ${escapeHtml(task.notes)}</div>` : ''}
-      </div>
-      ${v.actions.replace('table-actions', 'task-actions')}`;
-    bindTaskActions(card, task);
-    list.appendChild(card);
+// ──── VIEW 3: WEEK GRID (days down the side, hours across the top) ────
+const weekOf = iso => { const s = toISODate(startOfWeek(iso)); return Array.from({ length: 7 }, (_, i) => addDays(s, i)); };
+
+function renderWeekGrid() {
+  const grid = $('week-grid');
+  const days = weekOf(selectedDateKey);
+  const { startHour, endHour } = settings.timetable;
+  const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
+  const names = dayNamesShort();
+  const today = todayISO();
+  const weekTasks = filterTasks(allTasks.filter(tk => days.includes(toISODate(tk.dateKey))));
+  grid.style.gridTemplateColumns = `var(--wk-day-col) var(--wk-any-col) repeat(${hours.length}, minmax(var(--wk-hour-col), 1fr))`;
+  grid.innerHTML = '';
+
+  const cell = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; grid.appendChild(d); return d; };
+  cell('wk-corner');
+  cell('wk-head wk-any-head', escapeHtml(t('anytimeCol')));
+  hours.forEach(h => cell('wk-head', escapeHtml(formatHourLabel(h))));
+
+  const nowH = new Date().getHours();
+  days.forEach(iso => {
+    const d = parseISODate(iso);
+    const dayCell = cell(`wk-day ${iso === today ? 'is-today' : ''} ${iso === selectedDateKey ? 'is-selected' : ''}`,
+      `<span class="wk-day-name">${escapeHtml(names[d.getDay()])}</span><span class="wk-day-num">${d.getDate()}</span>`);
+    dayCell.title = fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
+    dayCell.addEventListener('click', () => selectDate(iso));
+
+    const dayTasks = weekTasks.filter(tk => toISODate(tk.dateKey) === iso);
+    const hourOf = tk => tk.startTime ? parseInt(tk.startTime, 10) : null;
+    const slot = (cls, list, hour) => {
+      const c = cell(cls);
+      list.forEach(tk => c.appendChild(weekChip(tk)));
+      c.addEventListener('click', e => {
+        if (e.target !== c) return;
+        openAddTask(iso, hour === null ? null : String(hour).padStart(2, '0') + ':00');
+        if (hour === null) $('task-start').value = '';
+      });
+      return c;
+    };
+    slot('wk-cell wk-any', dayTasks.filter(tk => hourOf(tk) === null || hourOf(tk) < startHour || hourOf(tk) > endHour), null);
+    hours.forEach(h => slot(`wk-cell ${iso === today && h === nowH ? 'is-now' : ''}`, dayTasks.filter(tk => hourOf(tk) === h), h));
   });
+
+  // Bring the selected day's current hour into view the first time
+  const scroller = grid.parentElement;
+  if (!scroller.dataset.scrolled) {
+    scroller.dataset.scrolled = '1';
+    const target = grid.querySelector('.wk-cell.is-now');
+    if (target) { const a = target.getBoundingClientRect(), c = scroller.getBoundingClientRect(); scroller.scrollBy({ left: (a.left + a.width / 2) - (c.left + c.width / 2) }); }
+  }
+}
+
+function weekChip(task) {
+  const v = taskView(task);
+  const chip = document.createElement('div');
+  chip.className = `wk-task ${task.done ? 'done' : ''}`;
+  chip.dataset.priority = v.prio;
+  const n = (task.attachments || []).length;
+  chip.innerHTML = `<div class="table-check ${task.done ? 'checked' : ''}" title="${task.done ? t('markPending') : t('complete')}"></div>
+    <div class="wk-task-body"><span class="wk-task-name">${escapeHtml(task.name)}</span>
+    <span class="wk-task-meta">${task.startTime ? task.startTime + (task.endTime ? '–' + task.endTime : '') : ''}${n ? ` · 📎${n}` : ''}</span></div>`;
+  chip.title = task.name;
+  chip.querySelector('.table-check').addEventListener('click', e => { e.stopPropagation(); toggleTask(task); });
+  chip.addEventListener('click', () => openEditTask(task));
+  return chip;
 }
 
 // ══════════════════════════════════════════════════════
@@ -866,6 +916,7 @@ async function deleteTask(id) {
   try {
     await deleteDoc(doc(db, 'users', currentUser.uid, 'tasks', id));
     showToast(t('questDeleted'), '🗑️');
+    deleteFilesOf(currentUser.uid, task?.attachments);
     // A finished task gave XP: take it back so XP can't be farmed by complete + delete
     if (task?.done) {
       const wasCritical = task.critical ?? task.priority === 'critical';
@@ -899,6 +950,12 @@ function fillTaskModal(title, task) {
   $('task-priority').value = task.priority || 'medium';
   $('task-category').value = task.categoryId || '';
   $('task-notes').value = task.notes || '';
+  modalAtts = (task.attachments || []).map(a => ({ ...a }));
+  removedAtts = [];
+  $('att-link-row').classList.add('hidden');
+  $('att-link-url').value = ''; $('att-link-name').value = '';
+  $('att-hint').textContent = t('attHint', { mb: settings.attachments.maxFileMB });
+  renderAttList();
   $('task-modal-error').classList.add('hidden');
   $('task-modal').classList.remove('hidden');
   $('task-name').focus();
@@ -946,7 +1003,20 @@ async function saveTask() {
   };
   const saveBtn = $('save-task-btn');
   saveBtn.disabled = true; saveBtn.textContent = t('saving');
+  const uploaded = [];
   try {
+    // Upload new files first; the task only points at files that are fully stored
+    const pending = modalAtts.filter(a => a.pending);
+    const finalAtts = [];
+    for (const a of modalAtts) {
+      if (!a.pending) { finalAtts.push(stripAtt(a)); continue; }
+      const i = pending.indexOf(a) + 1;
+      const att = await uploadFile(currentUser.uid, a.file, p =>
+        { saveBtn.textContent = t('uploading', { i, n: pending.length, pct: Math.round(p * 100) }); });
+      uploaded.push(att); finalAtts.push(att);
+      Object.assign(a, att, { pending: false, file: null });
+    }
+    payload.attachments = finalAtts;
     if (editingTaskId) {
       await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', editingTaskId), payload);
       const idx = allTasks.findIndex(tk => tk.id === editingTaskId);
@@ -959,14 +1029,89 @@ async function saveTask() {
       if (!allTasks.some(tk => tk.id === ref.id)) allTasks.push({ id: ref.id, ...payload });
       showToast(t('questScheduled'), '⚔️');
     }
+    uploaded.length = 0;
+    deleteFilesOf(currentUser.uid, removedAtts);
     closeTaskModal();
     selectDate(taskDateISO);
   } catch (err) {
+    // Files uploaded for a task that didn't save would be orphans
+    if (uploaded.length) {
+      deleteFilesOf(currentUser.uid, uploaded);
+      modalAtts = modalAtts.filter(a => !uploaded.some(u => u.id === a.id));
+      renderAttList();
+    }
     showTaskError(t('saveFailed', { msg: err.message }));
   } finally {
     saveBtn.disabled = false; saveBtn.textContent = t('saveQuest');
   }
 }
+
+// ──── Attachments in the task modal ────
+let modalAtts = [], removedAtts = [];
+const stripAtt = a => {
+  const o = { id: a.id, kind: a.kind, name: a.name };
+  if (a.kind === 'link') o.url = a.url; else { o.size = a.size || 0; o.type = a.type || ''; }
+  return o;
+};
+
+function renderAttList() {
+  const box = $('att-list');
+  box.innerHTML = '';
+  modalAtts.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'att-item' + (a.pending ? ' pending' : '');
+    const sub = a.kind === 'link' ? (() => { try { return new URL(a.url).hostname; } catch { return a.url; } })()
+      : fmtSize(a.size) + (a.pending ? ' · ' + t('notSavedYet') : '');
+    row.innerHTML = `<span class="att-icon">${kindIcon(a)}</span>
+      <button type="button" class="att-open" title="${escapeHtml(a.name)}"><span class="att-name">${escapeHtml(a.name)}</span><span class="att-sub">${escapeHtml(sub)}</span></button>
+      <button type="button" class="att-remove" title="${t('removeAtt')}">✕</button>`;
+    row.querySelector('.att-open').addEventListener('click', () => openAtt(a));
+    row.querySelector('.att-remove').addEventListener('click', () => {
+      modalAtts = modalAtts.filter(x => x !== a);
+      if (!a.pending && a.kind === 'file') removedAtts.push(a);
+      renderAttList();
+    });
+    box.appendChild(row);
+  });
+}
+
+async function openAtt(a) {
+  if (a.pending) {
+    const url = URL.createObjectURL(a.file);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    return;
+  }
+  try { await openAttachment(currentUser.uid, a); }
+  catch (err) { showToast(t('openFailed', { msg: err.message }), '⚠️'); }
+}
+
+$('att-file-btn').addEventListener('click', () => $('att-file-input').click());
+$('att-file-input').addEventListener('change', e => {
+  const max = settings.attachments.maxFileMB * 1024 * 1024;
+  for (const file of e.target.files) {
+    if (file.size > max) { showTaskError(t('fileTooBig', { name: file.name, size: fmtSize(file.size), mb: settings.attachments.maxFileMB })); continue; }
+    modalAtts.push({ id: 'tmp' + Math.random().toString(36).slice(2), kind: 'file', pending: true, file, name: file.name, size: file.size, type: file.type || '' });
+  }
+  e.target.value = '';
+  renderAttList();
+});
+$('att-link-btn').addEventListener('click', () => {
+  $('att-link-row').classList.toggle('hidden');
+  if (!$('att-link-row').classList.contains('hidden')) $('att-link-url').focus();
+});
+function addLink() {
+  const url = cleanUrl($('att-link-url').value);
+  if (!url) { showTaskError(t('badLink')); return; }
+  const name = $('att-link-name').value.trim() || new URL(url).hostname + new URL(url).pathname.replace(/\/$/, '');
+  modalAtts.push({ id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind: 'link', url, name });
+  $('att-link-url').value = ''; $('att-link-name').value = '';
+  $('att-link-row').classList.add('hidden');
+  $('task-modal-error').classList.add('hidden');
+  renderAttList();
+}
+$('att-link-add').addEventListener('click', addLink);
+['att-link-url', 'att-link-name'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } }));
 
 function showTaskError(msg) { $('task-modal-error').textContent = msg; $('task-modal-error').classList.remove('hidden'); }
 

@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS = {
   },
   partner: { shareStatus: true, allowNudges: true, nudgeCooldownMin: 30 },
   stats: { heatmapWeeks: 26 },
+  attachments: { maxFileMB: 15 },
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -93,7 +94,7 @@ const SCHEMA = [
   { sec: 'secGeneral', fields: [
     { path: 'language', type: 'select', label: 'setLanguage', options: [['en', 'English'], ['ar', 'العربية']] },
     { path: 'weekStart', type: 'select', label: 'setWeekStart', num: true, options: [[6, 'sat'], [0, 'sun'], [1, 'mon']] },
-    { path: 'defaultView', type: 'select', label: 'setDefaultView', options: [['table', 'viewTable'], ['timetable', 'viewTimetable'], ['cards', 'viewCards']] },
+    { path: 'defaultView', type: 'select', label: 'setDefaultView', options: [['table', 'viewTable'], ['timetable', 'viewTimetable'], ['week', 'viewWeek']] },
     { path: 'timetable.startHour', type: 'number', label: 'setTtStart', min: 0, max: 23 },
     { path: 'timetable.endHour', type: 'number', label: 'setTtEnd', min: 0, max: 23 },
   ]},
@@ -140,6 +141,9 @@ const SCHEMA = [
     { path: 'partner.shareStatus', type: 'check', label: 'setShareStatus' },
     { path: 'partner.allowNudges', type: 'check', label: 'setAllowNudges' },
     { path: 'partner.nudgeCooldownMin', type: 'number', label: 'setNudgeCooldown', min: 0, max: 1440 },
+  ]},
+  { sec: 'secFiles', fields: [
+    { path: 'attachments.maxFileMB', type: 'number', label: 'setMaxFileMB', min: 1, max: 50 },
   ]},
   { sec: 'secStats', fields: [
     { path: 'stats.heatmapWeeks', type: 'select', label: 'setHeatWeeks', num: true, options: [[12, '12'], [26, '26'], [52, '52']] },

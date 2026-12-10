@@ -187,7 +187,7 @@
         <div class="view-switch-group">
           <button class="view-switch-btn active" data-view="table"><span>📋</span> <span data-i18n="viewTable">Schedule Table</span></button>
           <button class="view-switch-btn" data-view="timetable"><span>⏰</span> <span data-i18n="viewTimetable">Hourly Timetable</span></button>
-          <button class="view-switch-btn" data-view="cards"><span>🗂️</span> <span data-i18n="viewCards">Cards View</span></button>
+          <button class="view-switch-btn" data-view="week"><span>🗓️</span> <span data-i18n="viewWeek">Week</span></button>
         </div>
         <div class="toolbar-divider"></div>
         <div class="filter-group">
@@ -255,13 +255,9 @@
         <div class="timetable-grid glass" id="timetable-grid"></div>
       </div>
 
-      <div id="view-cards-container" class="schedule-view-section hidden">
-        <div class="task-list" id="task-list">
-          <div class="empty-state" id="tasks-empty">
-            <div class="empty-icon">🗡️</div>
-            <p data-i18n="noQuests">No quests yet. Add your first task to begin your journey!</p>
-          </div>
-        </div>
+      <div id="view-week-container" class="schedule-view-section hidden">
+        <p class="form-hint week-hint" data-i18n="weekHint">Each row is a day, each column an hour. Click an empty box to add a task there, or a task to open it.</p>
+        <div class="week-grid-scroll glass"><div class="week-grid" id="week-grid"></div></div>
       </div>
     </section>
 
@@ -584,6 +580,21 @@
         <div class="input-group">
           <label for="task-notes" data-i18n="notesOpt">Notes (optional)</label>
           <textarea id="task-notes" data-i18n-ph="notesPh" placeholder="Any additional details..." rows="2"></textarea>
+        </div>
+        <div class="input-group attach-group">
+          <label data-i18n="attachments">Files &amp; links</label>
+          <div id="att-list" class="att-list"></div>
+          <div class="att-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="att-file-btn">📎 <span data-i18n="addFile">Add file</span></button>
+            <button type="button" class="btn btn-outline btn-sm" id="att-link-btn">🔗 <span data-i18n="addLink">Add link</span></button>
+            <input type="file" id="att-file-input" multiple hidden />
+          </div>
+          <div id="att-link-row" class="att-link-row hidden">
+            <input type="url" id="att-link-url" placeholder="https://…" />
+            <input type="text" id="att-link-name" data-i18n-ph="linkNamePh" placeholder="Name (optional)" />
+            <button type="button" class="btn btn-primary btn-sm" id="att-link-add" data-i18n="add">Add</button>
+          </div>
+          <p class="form-hint" id="att-hint"></p>
         </div>
         <div id="task-modal-error" class="auth-error hidden"></div>
       </div>

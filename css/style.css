@@ -1482,3 +1482,73 @@ button.link { background: none; border: none; padding: 0; font: inherit; font-si
 
 .form-hint { margin: -6px 0 14px; font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; }
 .toast { pointer-events: none; }  /* never block the button underneath */
+
+/* ═══ Week grid view: days down the side, hours across the top ═══ */
+.week-hint { margin: 0 0 10px; }
+.week-grid-scroll { overflow: auto; border-radius: 16px; padding: 0; max-height: 72vh; }
+.week-grid {
+  --wk-day-col: 78px; --wk-any-col: 150px; --wk-hour-col: 128px;
+  display: grid; min-width: max-content; font-size: 0.82rem;
+}
+.week-grid > div { border-bottom: 1px solid var(--glass-border); border-inline-end: 1px solid var(--glass-border); }
+.wk-corner, .wk-head {
+  position: sticky; top: 0; z-index: 2; background: var(--bg-elevated);
+  padding: 8px 6px; text-align: center; font-weight: 600; white-space: nowrap; color: var(--accent-light);
+}
+.wk-corner { inset-inline-start: 0; z-index: 3; }
+.wk-day {
+  position: sticky; inset-inline-start: 0; z-index: 1; background: var(--bg-surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 6px 4px; cursor: pointer; font-weight: 600;
+}
+.wk-day-num { font-size: 1.05rem; }
+.wk-day.is-today { color: var(--neon-cyan); }
+.wk-day.is-selected { box-shadow: inset 3px 0 0 var(--accent); }
+[dir="rtl"] .wk-day.is-selected { box-shadow: inset -3px 0 0 var(--accent); }
+.wk-cell { min-height: 64px; padding: 4px; display: flex; flex-direction: column; gap: 4px; cursor: copy; transition: background .15s; }
+.wk-cell:hover { background: rgba(124,58,237,0.08); }
+.wk-any { background: rgba(255,255,255,0.02); }
+.wk-cell.is-now { background: rgba(34,211,238,0.07); }
+.wk-task {
+  display: flex; align-items: flex-start; gap: 6px; padding: 5px 6px; border-radius: 8px; cursor: pointer;
+  background: var(--glass-bg); border: 1px solid var(--glass-border); border-inline-start: 3px solid var(--accent);
+  min-width: 0;
+}
+.wk-task[data-priority="critical"] { border-inline-start-color: var(--prio-critical); }
+.wk-task[data-priority="high"]     { border-inline-start-color: var(--prio-high); }
+.wk-task[data-priority="medium"]   { border-inline-start-color: var(--prio-medium); }
+.wk-task[data-priority="low"]      { border-inline-start-color: var(--prio-low); }
+.wk-task:hover { border-color: var(--accent-light); }
+.wk-task.done { opacity: 0.55; }
+.wk-task.done .wk-task-name { text-decoration: line-through; }
+.wk-task .table-check { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; }
+.wk-task-body { display: flex; flex-direction: column; min-width: 0; }
+.wk-task-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-task-meta { font-size: 0.7rem; opacity: 0.7; white-space: nowrap; }
+@media (max-width: 768px) {
+  .week-grid { --wk-day-col: 56px; --wk-any-col: 110px; --wk-hour-col: 104px; font-size: 0.76rem; }
+  .week-grid-scroll { max-height: 64vh; }
+}
+
+/* ═══ Task attachments ═══ */
+.att-list { display: flex; flex-direction: column; gap: 6px; }
+.att-list:empty { display: none; }
+.att-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+}
+.att-item.pending { border-style: dashed; }
+.att-icon { font-size: 1.2rem; flex: 0 0 auto; }
+.att-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: start;
+  background: none; border: 0; color: var(--text-primary); cursor: pointer; padding: 0; font: inherit;
+}
+.att-open:hover .att-name { color: var(--accent-light); text-decoration: underline; }
+.att-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 0.85rem; }
+.att-sub { font-size: 0.72rem; color: var(--text-secondary); }
+.att-remove { background: none; border: 0; color: var(--text-secondary); cursor: pointer; font-size: 0.9rem; padding: 4px 6px; border-radius: 6px; }
+.att-remove:hover { color: var(--neon-red); background: rgba(248,113,113,0.1); }
+.att-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.att-link-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.att-link-row input { flex: 1 1 160px; min-width: 0; }
+.att-chip { font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; background: rgba(34,211,238,0.12); color: var(--text-primary); white-space: nowrap; }
