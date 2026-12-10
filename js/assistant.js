@@ -8,6 +8,7 @@ import { settings } from './settings.js';
 import { getLang } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
+import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
@@ -741,6 +742,8 @@ const SMART_TX = {
     bTimer: '⏱️ شغل التايمر عليها', bDone: '✅ خلصتها', bTomorrow: '📅 أجلها لبكرة', bDel: '🗑️ امسحها', bWhen: '🕐 ميعادها إمتى؟',
     bStudy: '⏱️ ذاكرها دلوقتي', bPlan: '📅 اعملي خطة', bAdd: '➕ ضيف مهمة', bRest: '☕ هرتاح شوية', rest: 'تستاهل 😄 ارجع لما تحب.',
     in: { m: '{n} دقيقة', h: '{n} ساعة' },
+    outScope: 'السؤال ده برا الموقع 🙏 أنا مساعد WeeklyQuest، وبفهم في: مهامك، مذاكرتك، امتحاناتك، الـ XP والليفل، وإزاي تستخدم أي حاجة في الموقع. اسألني في أي حاجة من دول.',
+    unsure: 'مش متأكد أعمل إيه بـ «{q}» 🤔 تحب أضيفها كمهمة؟ أو اكتب <b>مساعدة</b> وتشوف أقدر أعمل إيه.',
   },
   en: {
     nowCur: 'It\'s time for <b>{name}</b> now (until {till}). Let\'s go 💪',
@@ -763,6 +766,8 @@ const SMART_TX = {
     bTimer: '⏱️ Start timer on it', bDone: '✅ Done', bTomorrow: '📅 Move to tomorrow', bDel: '🗑️ Delete it', bWhen: '🕐 When is it?',
     bStudy: '⏱️ Study it now', bPlan: '📅 Make a plan', bAdd: '➕ Add a task', bRest: '☕ Take a break', rest: 'You earned it 😄 Come back any time.',
     in: { m: '{n} min', h: '{n} h' },
+    outScope: 'That\'s outside this site 🙏 I\'m the WeeklyQuest assistant: I can help with your tasks, studying, exams, XP and levels, and how to use anything in the app. Ask me about any of those.',
+    unsure: 'I\'m not sure what to do with “{q}” 🤔 Add it as a task? Or type <b>help</b> to see what I can do.',
   },
 };
 const st = (k, vars) => {
@@ -953,6 +958,20 @@ function guessFallback(text) {
   return null;
 }
 
+// ── Questions about the site ("how do I…", "what is XP") ──
+const QW = 'ازاي|اذاي|ازاى|ازاي|كيف|يعني\\sايه|يعني\\sاي|ايه\\sهو|ايه\\sهي|ايه\\sهما|ايه\\sفايده|ايه\\sلازمه|فين|ليه|اقدر|ينفع|ممكن\\sاعرف|عايز\\sاعرف|عاوز\\sاعرف|اشرح|اشرحلي|فهمني|وضحلي|عرفني|how|what\\sis|what\\sare|what\\sdoes|what\\u0027?s\\sa|where|why|can\\si|explain|tell\\sme\\sabout';
+const KBX = {
+  whatNow: () => whatNow(),
+  whatToStudy: () => whatToStudy(),
+  plan: () => makePlan(new Ctx('plan')),
+  helpHtml: () => tr('help'),
+  startTimer: () => { const r = store.study?.start(); say(r === 'running' ? tr('timerRunning') : tr('timerStarted', { on: '' })); },
+};
+function kbReply(hit) {
+  const { html, buttons } = kbAnswer(hit.topic, L, KBX);
+  return say(html, buttons) || true;
+}
+
 async function handle(text) {
   const after = smallTalk(text);
   if (after === null) return;
@@ -967,6 +986,14 @@ async function handle(text) {
   const c = new Ctx(text);
   const n = c.n;
   if (!n) return;
+
+  // ── A question about the site → answer it (unless it carries a day/time: then it's a command) ──
+  const isQ = c.has(QW);
+  if (isQ && !c.has(V.help)) {
+    const probeQ = new Ctx(text);
+    const hit = kbFind(text);
+    if (hit && !parseDate(probeQ) && !parseTime(probeQ)) return kbReply(hit);
+  }
 
   // ── Advice: what now / what to study ──
   if (c.has(`اذاكر\\s(?:ايه|اي)|ذاكر\\sايه|اذاكر\\sانهي\\sماده|المفروض\\sاذاكر|what\\sshould\\si\\sstudy|what\\sto\\sstudy|which\\ssubject`) && n.length < 40) return whatToStudy();
@@ -1034,7 +1061,7 @@ async function handle(text) {
   if (c.has(`خطه|خطة|plan|نظملي|نظم\\sمذاكرتي|جدول\\sمذاكره`)) return makePlan(c);
 
   // ── Subjects ──
-  if (c.has(`(?:ماده|مواد|subject|subjects)`) && !c.has(`امتحان|exam`)) {
+  if (c.has(`(?:ماده|مواد|موادي|المواد|subject|subjects)`) && !c.has(`امتحان|exam`)) {
     if (c.has(V.add)) {
       c.take(V.add); c.take(`(?:ماده|مواد|subject|subjects)(?:\\sجديده|\\snew)?`);
       const name = clean(c.rest(), `${LEAD}|اسمها|called|named|جديده|new`, TRAIL);
@@ -1124,9 +1151,14 @@ async function handle(text) {
   const hasWhen = !!parseDate(probe) || !!parseTime(probe);
   if (hasVerb || hasWhen) return addTask(c);
 
+  const hit = kbFind(text);
+  if (hit && hit.score >= 3) return kbReply(hit);
   if (guessFallback(text)) return;
+  if (hit && hit.score >= 2) return kbReply(hit);
+  // A question I can't answer is outside the site; anything else may be a task
+  if (isQ || /[?؟]\s*$/.test(text) || c.has('مين|امتي|ليه|كام|ايه|who|what|when|why|which')) return say(st('outScope'), [], true);
   pending = { text };
-  return say(tr('notUnderstood'), [{ label: tr('asTask'), run: () => addTask(new Ctx(text)) }], true);
+  return say(st('unsure', { q: esc(text.length > 40 ? text.slice(0, 40) + '…' : text) }), [{ label: tr('asTask'), run: () => addTask(new Ctx(text)) }], true);
 }
 
 function changeTask(task, { dateKey, time, prio }) {
@@ -1447,6 +1479,7 @@ async function submit(text) {
   L = /[؀-ۿ]/.test(text) ? 'ar' : /[a-z]/i.test(text) ? 'en' : (getLang() === 'ar' ? 'ar' : 'en');
   addMsg('me', esc(text));
   renderChips();
+  $('ai-input').placeholder = tr('ph');
   try {
     // Answering a question I asked?
     if (question) {
@@ -1511,6 +1544,7 @@ function applyVisibility() {
 }
 
 export function initAssistant() {
+  kbInit({ normText, near });
   applyUiText();
   $('ai-fab').addEventListener('click', openAssistant);
   $('ai-close').addEventListener('click', closeAssistant);
@@ -1529,4 +1563,4 @@ export function stopAssistant() {
 }
 
 // For tests
-export const _test = { parseDate, parseTime, parsePriority, Ctx, clean, findTasks, handle, LEAD, TRAIL, splitCommands, fixTypos, expandPronouns };
+export const _test = { parseDate, parseTime, parsePriority, Ctx, clean, findTasks, handle, LEAD, TRAIL, splitCommands, fixTypos, expandPronouns, kbFind };
