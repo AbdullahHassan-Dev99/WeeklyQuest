@@ -282,13 +282,29 @@ store.study = {
   start(task = null, subjectId = '') {
     if (task) { startFocusForTask(task); return 'started'; }
     if (timer.mode === 'focus' && timer.status === 'paused') { startTimer(); return 'resumed'; }
-    if (timer.status === 'running') return 'running';
+    if (timer.status === 'running' && timer.mode === 'focus') return 'running';
     timer = { ...timer, mode: 'focus', status: 'idle', subjectId: subjectId || '', taskId: '' };
     startTimer();
     return 'started';
   },
   pause() { if (timer.status !== 'running') return false; pauseTimer(); return true; },
   stop() { if (timer.status === 'idle') return false; resetTimer(); return true; },
+  // End a focus session now and log the minutes so far; returns them (false if nothing was running)
+  async finish() {
+    if (timer.mode !== 'focus' || timer.status === 'idle') return false;
+    const n = elapsedFocusMinutes();
+    await finishMode(true);
+    return n;
+  },
+  // Start a break now (ending and logging a running focus session first)
+  async breakNow(long = false) {
+    let saved = 0;
+    if (timer.mode === 'focus' && timer.status !== 'idle') { saved = elapsedFocusMinutes(); await finishMode(true); }
+    else if (timer.mode !== 'focus' && timer.status === 'paused') { startTimer(); return { min: Math.ceil(remainingMs() / 60000), saved: 0 }; }
+    timer = { ...timer, mode: long ? 'long' : 'short', status: 'idle', remainingMs: 0 };
+    startTimer();
+    return { min: timer.durationMin, saved };
+  },
   state: () => ({ ...timer, remainingMs: remainingMs() }),
   async log(min, subjectId = '') {
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);

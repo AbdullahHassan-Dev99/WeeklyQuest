@@ -109,6 +109,19 @@ store.api = {
     setDoc(doc(db, 'users', currentUser.uid), { categoriesCount: categories.length }, { merge: true }).catch(() => {});
     return ref.id;
   },
+  async deleteSubject(id) {
+    await deleteDoc(doc(db, 'users', currentUser.uid, 'categories', id));
+    categories = categories.filter(c => c.id !== id);
+    renderCategorySelects(); renderCategoryManager(); renderActiveScheduleView();
+    emit('categories');
+  },
+  async updateSubject(id, patch) {
+    await updateDoc(doc(db, 'users', currentUser.uid, 'categories', id), patch);
+    const local = categories.find(c => c.id === id);
+    if (local) Object.assign(local, patch);
+    renderCategorySelects(); renderCategoryManager(); renderActiveScheduleView();
+    emit('categories');
+  },
   showDay(iso) { document.querySelector('.tab-btn[data-tab="schedule"]')?.click(); selectDate(iso); },
   openEditTask: task => openEditTask(task),
 };

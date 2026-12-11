@@ -217,8 +217,9 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
   {
     id: 'theme',
     k: 'دارك:3, الوان:2, لون:1, فاتح:2, غامق:2, ثيم:3, dark:3, light:2, theme:3, mode:1, night:2',
-    a: L => L === 'ar' ? 'تبدّل بين الفاتح والغامق من زرار 🌙/☀️ فوق.' : 'Switch light/dark with the 🌙/☀️ button at the top.',
-    b: L => [{ label: L === 'ar' ? '🌓 بدّل الشكل' : '🌓 Toggle theme', run: click('theme-toggle-btn') }],
+    a: L => L === 'ar' ? 'الموقع فيه 5 ثيمات ألوان، وكلها غامقة (مفيش وضع فاتح): 🌌 Cosmic، 🔥 Ember، 🌊 Ocean، 🌹 Rose Gold، 💻 Matrix. غيره من زرار الثيم فوق، أو قولي <b>خلي الثيم أزرق</b>.'
+      : 'The site has 5 color themes, all dark (there\'s no light mode): 🌌 Cosmic, 🔥 Ember, 🌊 Ocean, 🌹 Rose Gold, 💻 Matrix. Change it with the theme button at the top, or tell me <b>make the theme blue</b>.',
+    b: L => [{ label: L === 'ar' ? '🎨 الثيمات' : '🎨 Themes', run: click('theme-toggle-btn') }],
   },
   {
     id: 'notif',
