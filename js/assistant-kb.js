@@ -9,6 +9,7 @@ import { settings, calcLevel, levelsList } from './settings.js';
 import { computeStreak } from './study.js';
 
 const $ = id => document.getElementById(id);
+let lastJoke = -1;
 const click = id => () => $(id)?.click();
 const goTab = tab => () => document.querySelector(`.tab-btn[data-tab="${tab}"]`)?.click();
 function openSettings() {
@@ -94,7 +95,7 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
   },
   {
     id: 'level',
-    k: 'ليفل:3, مستوي:3, المستوي:3, لفل:3, level:3, levels:3, rank:2, ارفع:1, اطلع:1, level up:3',
+    k: 'ليفل:3, ليفلي:3, مستوي:3, المستوي:3, مستوايا:3, مستواي:3, لفل:3, level:3, my level:3, levels:3, rank:2, ارفع:1, اطلع:1, level up:3',
     a: L => {
       const xp = store.profile?.totalXP || 0;
       const lv = calcLevel(xp), list = levelsList(), next = list.find(l => l.xp > xp);
@@ -260,7 +261,7 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
   },
   {
     id: 'tips',
-    k: 'اركز:3, تركيز:1, اذاكر صح:3, اذاكر كويس:3, طريقه مذاكره:3, نصايح:3, نصيحه:3, احفظ:2, انسي:2, focus better:3, study tips:3, tips:3, concentrate:3, memorize:2, study better:3',
+    k: 'اركز:3, تركيز:1, اذاكر صح:3, اذاكر كويس:3, طريقه مذاكره:3, نصايح:3, نصيحه:3, انصحني:3, احفظ:2, انسي:2, focus better:3, study tips:3, tips:3, tip:3, any tips:3, advice:2, how to focus:4, concentrate:3, memorize:2, study better:3',
     a: L => L === 'ar'
       ? '<b>نصايح للمذاكرة:</b><ul><li>⏱️ ذاكر بالتايمر: 25 دقيقة تركيز وبعدها بريك.</li><li>📵 حط الموبايل بعيد عنك وقت الجلسة.</li><li>✍️ اختبر نفسك بعد كل جزء بدل ما تقرا وبس.</li><li>🔁 راجع الحاجة بعد يوم وبعد أسبوع.</li><li>🎯 ابدأ بأصعب حاجة وإنت فايق.</li><li>😴 نام كويس، النوم بيثبت المعلومة.</li></ul>'
       : '<b>Study tips:</b><ul><li>⏱️ Use the timer: 25 min focus, then a break.</li><li>📵 Keep your phone away during a session.</li><li>✍️ Test yourself after each part instead of only reading.</li><li>🔁 Review after a day and after a week.</li><li>🎯 Do the hardest thing while you\'re fresh.</li><li>😴 Sleep well; it locks in what you learned.</li></ul>',
@@ -282,11 +283,19 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     id: 'joke',
     k: 'نكته:3, نكت:3, ضحكني:3, هزر:2, joke:3, funny:2, make me laugh:3',
     a: L => {
-      const ar = ['مرة طالب قال هذاكر بكرة… وبكرة قال هذاكر بكرة 😅 متبقاش زيه، ابدأ النهاردة!', 'سألوا طالب: إيه أكتر حاجة بتحبها في المذاكرة؟ قال: البريك ☕😂', 'المذاكرة زي الجيم، أول يوم بتتعب… وتاني يوم بتتعب برضو 😂 بس بعد أسبوع بتفرق!'];
-      const en = ['I told myself I\'d study tomorrow. Tomorrow-me said the same thing 😅 Start today!', 'My favourite part of studying? The break ☕😂', 'Studying is like the gym: day one hurts, day two also hurts 😂 but after a week you see it!'];
+      const ar = ['مرة طالب قال هذاكر بكرة… وبكرة قال هذاكر بكرة 😅 متبقاش زيه، ابدأ النهاردة!', 'سألوا طالب: إيه أكتر حاجة بتحبها في المذاكرة؟ قال: البريك ☕😂', 'المذاكرة زي الجيم، أول يوم بتتعب… وتاني يوم بتتعب برضو 😂 بس بعد أسبوع بتفرق!',
+        'واحد فتح الكتاب عشان يذاكر، لقى نفسه بعد ساعة بيرتب المكتب ومنضف الأوضة كلها 😂', 'الطالب ليلة الامتحان: "هذاكر المنهج كله النهاردة" 💪 الساعة 2 بالليل: "يا رب الامتحان يبقى سهل" 🤲😂',
+        'أسرع حاجة في الدنيا؟ الإجازة 😅 وأبطأ حاجة؟ آخر 5 دقايق في المحاضرة 😂', 'قالوله: ذاكرت كام ساعة؟ قال: ساعتين… ساعة بدوّر على الشاحن وساعة بقرا الفهرس 😂'];
+      const en = ['I told myself I\'d study tomorrow. Tomorrow-me said the same thing 😅 Start today!', 'My favourite part of studying? The break ☕😂', 'Studying is like the gym: day one hurts, day two also hurts 😂 but after a week you see it!',
+        'I opened my book to study… an hour later my whole room was spotless 😂', 'The night before the exam: "I\'ll study everything tonight" 💪 2 a.m.: "please let it be easy" 🤲😂',
+        'The fastest thing in the world? A holiday 😅 The slowest? The last 5 minutes of a lecture 😂', '"How long did you study?" "Two hours: one looking for my charger, one reading the table of contents" 😂'];
       const list = L === 'ar' ? ar : en;
-      return list[Math.floor(Math.random() * list.length)];
+      let i = Math.floor(Math.random() * list.length);
+      if (i === lastJoke) i = (i + 1) % list.length;
+      lastJoke = i;
+      return list[i];
     },
+    b: (L, x) => (x.joke ? [{ label: L === 'ar' ? '😂 نكتة كمان' : '😂 Another one', run: x.joke }] : []),
   },
 ];
 
