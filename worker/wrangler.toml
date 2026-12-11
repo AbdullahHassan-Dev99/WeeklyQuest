@@ -1,5 +1,5 @@
 # Cloudflare Worker that connects the site's assistant to Claude.
-# Deployed by .github/workflows/claude-worker.yml (see worker/README.md).
+# Deployed by Cloudflare from this folder (steps in worker/README.md).
 name = "weeklyquest-claude"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -13,6 +13,6 @@ ALLOWED_ORIGINS = "https://abdullahhassan-dev99.github.io"
 # Claude model and effort (low is fastest and cheapest; medium/high think more)
 MODEL = "claude-opus-5-5"
 EFFORT = "low"
-# Secrets (set by the GitHub workflow, never written here):
+# Secrets (added in the Cloudflare dashboard, never written here):
 #   ANTHROPIC_API_KEY  your Claude API key
 #   ALLOWED_EMAILS     emails of the site accounts that may use the assistant

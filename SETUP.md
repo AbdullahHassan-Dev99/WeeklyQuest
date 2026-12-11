@@ -167,7 +167,6 @@ Switch language from the avatar menu, the login screen, or Settings. The whole l
 │   ├── attachments.js      # Files and links on tasks
 │   ├── dates.js, store.js  # Shared helpers
 ├── worker/                 # Optional Cloudflare Worker that connects the assistant to Claude
-├── .github/workflows/      # Deploys worker/ from GitHub
 ├── firestore.rules         # Security rules for Firestore
 └── SETUP.md                # This file
 ```
