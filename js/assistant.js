@@ -2042,7 +2042,9 @@ function addMsg(who, html, buttons = [], chips = false) {
   const el = document.createElement('div');
   el.className = `ai-msg ai-${who}`;
   el.innerHTML = `<div class="ai-bubble" dir="auto">${html}</div>`;
-  if (buttons.length || chips) {
+  // Suggestion chips no longer appear under replies (the bar under the input still has them)
+  void chips;
+  if (buttons.length) {
     const row = document.createElement('div');
     row.className = 'ai-actions';
     buttons.forEach(b => {
@@ -2056,7 +2058,6 @@ function addMsg(who, html, buttons = [], chips = false) {
       });
       row.appendChild(btn);
     });
-    if (chips) TX[L].chips.forEach(ch => row.appendChild(chipBtn(ch)));
     el.appendChild(row);
   }
   box.appendChild(el);
