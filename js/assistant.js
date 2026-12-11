@@ -1,8 +1,9 @@
 // ─── assistant.js ─────────────────────────────────────
 // A built-in helper that understands short commands in Egyptian Arabic or
 // English and runs them on this site only (tasks, subjects, exams, timer,
-// study log, questions, study plans). No outside AI service: everything is
-// parsed here in the browser.
+// study log, questions, study plans). Everything is parsed here in the
+// browser. When Claude is switched on in Settings (assistant-claude.js),
+// Claude answers instead and this helper is the fallback.
 import { store, on } from './store.js';
 import { settings, calcLevel, saveSettings } from './settings.js';
 const calcLevelNum = xp => calcLevel(xp).level;
@@ -10,6 +11,7 @@ import { getLang } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
+import { claudeReady, claudeTurn, claudeText, whyText, resetClaude } from './assistant-claude.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
@@ -2722,6 +2724,13 @@ async function submit(text) {
   renderChips();
   $('ai-input').placeholder = tr('ph');
   try {
+    // Claude answers when it's switched on; this helper is the fallback
+    if (claudeReady()) {
+      question = null; queue = [];
+      const res = await claudeTurn(shown, claudeUi());
+      if (res.ok) return;
+      say(`<span class="ai-sub">${esc(claudeText(L, 'fallback', { why: whyText(res.error, L) }))}</span>`);
+    }
     // Answering a question I asked?
     if (question) {
       const q = question;
@@ -2742,9 +2751,23 @@ async function submit(text) {
   finally { busy = false; $('ai-input').focus(); }
 }
 
+// What Claude's turn needs from the chat UI
+function claudeUi() {
+  return {
+    lang: L,
+    typing() {
+      const el = addMsg('bot', '<span class="ai-dots" aria-label="…"><i></i><i></i><i></i></span>');
+      return () => el.remove();
+    },
+    reply(html, buttons = []) {
+      say(html, buttons.map(b => ({ ...b, run: async () => { const msg = await b.run(); if (msg) say(esc(msg)); } })));
+    },
+  };
+}
+
 function applyUiText() {
   L = getLang() === 'ar' ? 'ar' : 'en';
-  $('ai-title').textContent = '🤖 ' + tr('title');
+  $('ai-title').textContent = claudeReady() ? '✨ Claude' : '🤖 ' + tr('title');
   $('ai-input').placeholder = tr('ph');
   $('ai-send').title = tr('send');
   $('ai-clear').title = tr('clear');
@@ -2764,8 +2787,9 @@ function renderChips() {
 function greet() {
   $('ai-messages').innerHTML = '';
   L = getLang() === 'ar' ? 'ar' : 'en';
-  const name = esc((store.profile?.displayName || store.user?.displayName || '').split(' ')[0] || (L === 'ar' ? 'بطل' : 'there'));
-  say(tr('hello', { name }));
+  const first = (store.profile?.displayName || store.user?.displayName || '').split(' ')[0] || (L === 'ar' ? 'بطل' : 'there');
+  if (claudeReady()) return say(esc(claudeText(L, 'hello', { name: first })));
+  say(tr('hello', { name: esc(first) }));
 }
 
 export function openAssistant() {
@@ -2789,7 +2813,7 @@ export function initAssistant() {
   applyUiText();
   $('ai-fab').addEventListener('click', openAssistant);
   $('ai-close').addEventListener('click', closeAssistant);
-  $('ai-clear').addEventListener('click', () => { lastAction = null; question = null; queue = []; lastTaskId = null; greet(); });
+  $('ai-clear').addEventListener('click', () => { lastAction = null; question = null; queue = []; lastTaskId = null; resetClaude(); greet(); });
   $('ai-form').addEventListener('submit', e => { e.preventDefault(); submit($('ai-input').value); });
   $('ai-input').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeAssistant(); } });
   on('settings', () => { applyUiText(); applyVisibility(); });
@@ -2798,6 +2822,7 @@ export function initAssistant() {
 export function startAssistant() { applyVisibility(); }
 export function stopAssistant() {
   lastAction = null; pending = null; question = null; queue = []; lastTaskId = null;
+  resetClaude();
   $('ai-messages').innerHTML = '';
   $('ai-panel').classList.add('hidden');
   $('ai-fab').classList.add('hidden');

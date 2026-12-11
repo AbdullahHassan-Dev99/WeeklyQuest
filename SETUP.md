@@ -161,7 +161,21 @@ Switch language from the avatar menu, the login screen, or Settings. The whole l
 │   ├── partner.js          # Partner link, nudges, challenge
 │   ├── notify.js           # Notifications and reminders
 │   ├── guide.js            # First-run guide, tab hints, header help
+│   ├── assistant.js        # Built-in assistant (rule-based, works offline)
+│   ├── assistant-kb.js     # Its answers about how the site works
+│   ├── assistant-claude.js # Optional: Claude answers in the assistant (tools run here)
+│   ├── attachments.js      # Files and links on tasks
 │   ├── dates.js, store.js  # Shared helpers
+├── worker/                 # Optional Cloudflare Worker that connects the assistant to Claude
+├── .github/workflows/      # Deploys worker/ from GitHub
 ├── firestore.rules         # Security rules for Firestore
 └── SETUP.md                # This file
 ```
+
+---
+
+## ✨ Optional: let Claude answer in the assistant
+
+The assistant works on its own. To have Claude answer instead (any wording, any
+language, and it still edits your tasks), deploy the small worker in `worker/`
+and paste its link in **Settings → Assistant**. Steps: [`worker/README.md`](worker/README.md).

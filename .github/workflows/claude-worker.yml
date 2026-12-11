@@ -1,0 +1,92 @@
+# Deploys worker/ (the bridge between the site's assistant and Claude) to
+# Cloudflare Workers. Setup: worker/README.md. Needs four repository secrets:
+# CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, ANTHROPIC_API_KEY, ALLOWED_EMAILS.
+name: Deploy Claude worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/claude-worker.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets
+        id: check
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ALLOWED_EMAILS: ${{ secrets.ALLOWED_EMAILS }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          missing=""
+          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ANTHROPIC_API_KEY ALLOWED_EMAILS; do
+            if [ -z "${!n}" ]; then missing="$missing $n"; fi
+          done
+          if [ -z "$missing" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::Add these repository secrets first (Settings > Secrets and variables > Actions):$missing"
+            exit 1
+          fi
+          echo "::notice::Claude worker not deployed yet. Missing secrets:$missing (see worker/README.md)"
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: 22
+
+      - name: Install
+        if: steps.check.outputs.ready == 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Deploy
+        id: deploy
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          npx wrangler deploy 2>&1 | tee deploy.log
+          url=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Save the secrets on the worker
+        if: steps.check.outputs.ready == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ALLOWED_EMAILS: ${{ secrets.ALLOWED_EMAILS }}
+        run: |
+          printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
+          printf '%s' "$ALLOWED_EMAILS" | npx wrangler secret put ALLOWED_EMAILS
+
+      - name: Show the link
+        if: steps.check.outputs.ready == 'true'
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          {
+            echo "### ✅ The Claude worker is live"
+            echo ""
+            echo "Paste this link in the site: avatar > Settings > Assistant > Claude worker link"
+            echo ""
+            echo "\`${URL:-see the Deploy step log}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

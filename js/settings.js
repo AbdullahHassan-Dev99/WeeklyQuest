@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS = {
   partner: { shareStatus: true, allowNudges: true, nudgeCooldownMin: 30 },
   stats: { heatmapWeeks: 26 },
   attachments: { maxFileMB: 15 },
-  assistant: { enabled: true, askMissing: true, planSessionMin: 60, planStartHour: 18 },
+  assistant: { enabled: true, askMissing: true, planSessionMin: 60, planStartHour: 18, claude: false, claudeUrl: '' },
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -143,8 +143,10 @@ const SCHEMA = [
     { path: 'partner.allowNudges', type: 'check', label: 'setAllowNudges' },
     { path: 'partner.nudgeCooldownMin', type: 'number', label: 'setNudgeCooldown', min: 0, max: 1440 },
   ]},
-  { sec: 'secAssistant', fields: [
+  { sec: 'secAssistant', note: 'aiClaudeNote', fields: [
     { path: 'assistant.enabled', type: 'check', label: 'setAiEnabled' },
+    { path: 'assistant.claude', type: 'check', label: 'setAiClaude' },
+    { path: 'assistant.claudeUrl', type: 'url', label: 'setAiClaudeUrl' },
     { path: 'assistant.askMissing', type: 'check', label: 'setAiAsk' },
     { path: 'assistant.planSessionMin', type: 'number', label: 'setAiPlanMin', min: 15, max: 300 },
     { path: 'assistant.planStartHour', type: 'number', label: 'setAiPlanHour', min: 0, max: 23 },
@@ -176,6 +178,10 @@ function fieldHtml(f, value) {
   if (f.type === 'time') {
     return `<div class="input-group">${label}<input type="time" id="${id}" value="${value || ''}"/></div>`;
   }
+  if (f.type === 'url') {
+    const v = String(value || '').replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
+    return `<div class="input-group set-wide">${label}<input type="url" id="${id}" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" value="${v}"/></div>`;
+  }
   return `<div class="input-group">${label}<input type="number" id="${id}" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${value}"/></div>`;
 }
 
@@ -200,6 +206,10 @@ function readForm() {
     if (f.type === 'check') v = el.checked;
     else if (f.type === 'select') v = f.num ? Number(el.value) : el.value;
     else if (f.type === 'time') v = el.value || '20:00';
+    else if (f.type === 'url') {
+      v = el.value.trim();
+      if (v && !/^https:\/\/[^\s/]+\.[^\s]+$/i.test(v) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/i.test(v)) throw new Error(t('invalidUrl', { field: name }));
+    }
     else if (f.type === 'list') {
       v = el.value.split(/[,،\s]+/).filter(Boolean).map(Number);
       const lo = f.min ?? 0, hi = f.max ?? 1e7;
