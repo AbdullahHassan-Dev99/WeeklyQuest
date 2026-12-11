@@ -4,7 +4,7 @@
 // study log, questions, study plans). No outside AI service: everything is
 // parsed here in the browser.
 import { store, on } from './store.js';
-import { settings, calcLevel } from './settings.js';
+import { settings, calcLevel, saveSettings } from './settings.js';
 const calcLevelNum = xp => calcLevel(xp).level;
 import { getLang } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
@@ -67,6 +67,7 @@ const TX = {
 <li><b>Repeat:</b> <i>add gym every day at 7pm</i> · <i>reading every Saturday and Tuesday for a month</i></li>
 <li><b>All at once:</b> <i>move all today's tasks to tomorrow</i> · <i>mark all done</i> · <i>delete all done tasks</i></li>
 <li><b>Overview:</b> <i>what did I miss?</i> · <i>how many tasks today?</i> · <i>what do I have this week?</i> · <i>what did I do today?</i></li>
+<li><b>More:</b> <i>call mom in an hour</i> · <i>find review</i> · <i>rename gym to workout</i> · <i>copy gym to friday</i> · <i>when am I free tomorrow?</i> · <i>my goal</i> · <i>timer status</i></li>
 <li><b>Advice:</b> <i>what should I do now?</i> · <i>what should I study?</i> · <i>when is gym?</i></li>
 <li><b>Talk naturally:</b> <i>add gym tomorrow at 6 and delete reading</i> · then <i>move it to 8</i> / <i>delete it</i></li>
 </ul>
@@ -134,6 +135,7 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
 <li><b>تكرار:</b> <i>ضيف جيم كل يوم الساعة 7 بالليل</i> · <i>قراية كل سبت وتلات لمدة شهر</i></li>
 <li><b>مرة واحدة:</b> <i>أجل كل مهام النهاردة لبكرة</i> · <i>خلصت كل حاجة</i> · <i>امسح كل المهام اللي خلصت</i></li>
 <li><b>نظرة عامة:</b> <i>إيه اللي فاتني؟</i> · <i>عندي كام مهمة؟</i> · <i>الأسبوع ده عندي إيه؟</i> · <i>عملت إيه النهاردة؟</i></li>
+<li><b>كمان:</b> <i>كلم ماما بعد ساعة</i> · <i>دور على مراجعة</i> · <i>غير اسم الجيم لـ تمرين</i> · <i>كرر الجيم الجمعة</i> · <i>امتى فاضي بكرة؟</i> · <i>هدفي</i> · <i>التايمر فاضل فيه قد إيه؟</i></li>
 <li><b>نصيحة:</b> <i>أعمل إيه دلوقتي؟</i> · <i>أذاكر إيه؟</i> · <i>الجيم إمتى؟</i></li>
 <li><b>اتكلم براحتك:</b> <i>ضيف جيم بكرة الساعة 6 وامسح القراية</i> · وبعدها <i>أجلها للساعة 8</i> / <i>امسحها</i></li>
 </ul>
@@ -333,6 +335,13 @@ const fmtHM = mins => `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${
 
 function parseTime(c, { allowBare = false } = {}) {
   let r;
+  // Relative: "بعد ساعة", "بعد 20 دقيقة", "in 2 hours", "in half an hour"
+  if ((r = c.take(`(?:بعد|كمان|in)\\s(?:(?<n>\\d{1,3})\\s?)?(?<u>ساعتين|ساعه\\sونص|نص\\sساعه|ربع\\sساعه|ساعه|ساعات|دقيقه|دقايق|دقائق|an?\\shour|half\\san\\shour|hours?|minutes?|mins?)`))) {
+    const u = r.g.u, n = r.g.n ? +r.g.n : 1;
+    const add = u === 'ساعتين' ? 120 : u === 'ساعه ونص' ? 90 : /نص|half/.test(u) ? 30 : u === 'ربع ساعه' ? 15 : /ساع|hour/.test(u) ? n * 60 : n;
+    const d = new Date(), m = Math.ceil((d.getHours() * 60 + d.getMinutes() + add) / 5) * 5;
+    if (m < 1440) { const out = withAlt({ start: m, end: null }, false); out.today = true; return out; }
+  }
   // Range: "من 5 لـ 7", "from 5 to 7pm", "5-7 العصر"
   if ((r = c.take(`(?:(?:من|from|between)\\s)?(?:(?:ال)?ساع[هه]\\s|at\\s)?${num('a')}\\s?(?<pa>${AM}|${PM})?\\s?(?:لحد|الى|حتى|to|till|until|and|ل|لـ|-|–)\\s?ـ?\\s?(?:(?:ال)?ساع[هه]\\s)?${num('b')}\\s?(?<pb>${AM}|${PM})?`, {
     test: m => /من|from|between|ساع|at/.test(m[2]) || m.groups.pa || m.groups.pb || m.groups.am_ || m.groups.am || m.groups.bm || /[:]|ونص|وربع/.test(m[2]),
@@ -1340,6 +1349,159 @@ function showProgress(c) {
   say(line + (names ? `<ul class="ai-list">${names}</ul>` : ''));
 }
 
+// ══════════════════════════════════════════════════════
+//  MORE 2: search, rename, copy, free time, goal, timer status, clashes
+// ══════════════════════════════════════════════════════
+const M2_TX = {
+  ar: {
+    found: 'لقيت {n} مهام فيها «{q}»:', foundNone: 'ملقيتش أي مهمة فيها «{q}».',
+    renamed: '✏️ غيرت اسم <b>{old}</b> لـ <b>{name}</b>.', qNewName: 'الاسم الجديد لـ <b>{name}</b> إيه؟',
+    copied: '📄 عملت نسخة من <b>{name}</b> {when}.', qCopyWhen: 'أنسخ <b>{name}</b> لإمتى؟',
+    free: '{when} فاضي في:', freeNone: '{when} مليان من {a} لـ {b} 😅', freeAdd: '➕ حط مهمة في أول وقت فاضي',
+    goal: '🎯 هدفك {goal} مذاكرة في اليوم. ذاكرت النهاردة {done} ({pct}%){rest}.', goalLeft: '، فاضلك {left}', goalDone: ' 🎉 حققته!',
+    goalSet: '🎯 خليت هدفك اليومي {goal}.',
+    tRun: '⏱️ التايمر شغال ({mode}): فاضل <b>{left}</b>.', tPaused: '⏸️ التايمر واقف ({mode}): فاضل {left}.', tIdle: 'التايمر مش شغال دلوقتي.',
+    modes: { focus: 'تركيز', shortBreak: 'بريك', longBreak: 'بريك طويل' },
+    clash: '⚠️ خلي بالك: متعارضة مع {list}.',
+    examDelQ: 'أمسح امتحان <b>{name}</b> ({when})؟', examDeleted: '🗑️ مسحت امتحان <b>{name}</b>.',
+    subjSet: '📚 حطيت <b>{name}</b> في مادة <b>{subj}</b>.',
+  },
+  en: {
+    found: 'Found {n} task(s) with “{q}”:', foundNone: 'No task contains “{q}”.',
+    renamed: '✏️ Renamed <b>{old}</b> to <b>{name}</b>.', qNewName: 'What\'s the new name for <b>{name}</b>?',
+    copied: '📄 Copied <b>{name}</b> to {when}.', qCopyWhen: 'Copy <b>{name}</b> to when?',
+    free: '{when} you\'re free:', freeNone: '{when} is full from {a} to {b} 😅', freeAdd: '➕ Put a task in the first free slot',
+    goal: '🎯 Your goal is {goal} of study a day. Today you did {done} ({pct}%){rest}.', goalLeft: ', {left} to go', goalDone: ' 🎉 Goal reached!',
+    goalSet: '🎯 Daily goal set to {goal}.',
+    tRun: '⏱️ Timer running ({mode}): <b>{left}</b> left.', tPaused: '⏸️ Timer paused ({mode}): {left} left.', tIdle: 'The timer isn\'t running.',
+    modes: { focus: 'focus', shortBreak: 'break', longBreak: 'long break' },
+    clash: '⚠️ Heads up: it overlaps with {list}.',
+    examDelQ: 'Delete the <b>{name}</b> exam ({when})?', examDeleted: '🗑️ Deleted the <b>{name}</b> exam.',
+    subjSet: '📚 Put <b>{name}</b> under <b>{subj}</b>.',
+  },
+};
+const m2 = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), M2_TX[L][k] ?? M2_TX.en[k]);
+const hmToMin = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+
+// Search: "دور على مراجعة", "find review"
+function searchTasks(q) {
+  const qs = toks(q);
+  if (!qs.length) return say(tr('needWhich'));
+  const list = (store.tasks || []).filter(x => { const tn = toks(x.name); return qs.every(w => tn.some(t => t.startsWith(w) || w.startsWith(t))); })
+    .sort((a, b) => toISODate(b.dateKey).localeCompare(toISODate(a.dateKey)));
+  if (!list.length) return say(m2('foundNone', { q: esc(q) }));
+  if (list.length === 1) remember(list[0]);
+  const rows = list.slice(0, 10).map(x => `<li>${x.done ? '✅' : '⬜'} ${esc(x.name)} <span class="ai-sub">· ${esc(whenText(x))}</span></li>`).join('');
+  say(`${m2('found', { n: list.length, q: esc(q) })}<ul class="ai-list">${rows}</ul>`, list.length === 1 ? taskButtons(list[0]) : []);
+}
+
+// Rename: "غير اسم الجيم لـ تمرين", "rename gym to workout"
+function renameCmd(rest) {
+  const m = rest.match(/^(.*?)\s+(?:لـ?|إلى|الى|to|into|يبقى|يبقي|تبقى|تبقي|بقى|بدل)\s+(.+)$/) || rest.match(/^(.*?)\s+ل(?!ـ)(\S.*)$/);
+  let oldQ = m ? m[1] : rest, newName = m ? m[2] : '';
+  oldQ = clean(oldQ, `${LEAD}|اسم|name|of`, TRAIL); newName = clean(newName, 'اسم|name', TRAIL);
+  const go = async task => {
+    const apply = async name => {
+      const old = task.name;
+      await store.api.updateTask(task.id, { name: name.slice(0, 120) });
+      lastAction = { undo: () => store.api.updateTask(task.id, { name: old }) };
+      say(m2('renamed', { old: esc(old), name: esc(name) }), [{ label: tr('undo'), run: () => doUndo() }]);
+    };
+    if (newName) return apply(newName);
+    ask(m2('qNewName', { name: esc(task.name) }), [], t => clean(prep(t), LEAD, TRAIL) || undefined, apply);
+  };
+  if (!oldQ || isIt(oldQ) || /^(?:ها|ه)$/.test(oldQ)) { if (lastTask()) return go(lastTask()); return askTask(tr('qWhichTask'), todaysPending(), go); }
+  return pickTask(oldQ, { preferPending: true }, go);
+}
+
+// Copy: "كرر الجيم بكرة", "copy gym to friday"
+function copyCmd(c) {
+  const dateKey = parseDate(c);
+  const time = parseTime(c, { allowBare: true });
+  const q = clean(c.rest(), `${LEAD}|نسخه|copy|of`, `${TRAIL}|كمان|تاني|again`);
+  const go = task => {
+    const save = async (d, t) => {
+      const fields = { name: task.name, priority: task.priority || 'medium', categoryId: task.categoryId || null, dateKey: d,
+        startTime: t ? t.start : task.startTime || null, endTime: t ? t.end || shiftEnd(task, t.start) : task.endTime || null };
+      const id = await store.api.createTask(fields);
+      lastTaskId = id; lastAction = { undo: () => store.api.deleteTask(id) };
+      say(m2('copied', { name: esc(task.name), when: esc(whenText(fields)) }), undoBtns(fields));
+    };
+    if (dateKey) return settleTime(time, t => save(dateKey, t));
+    ask(m2('qCopyWhen', { name: esc(task.name) }), dateOptions(), parseDateAnswer, d => save(d, null));
+  };
+  if (!q || isIt(q)) { if (lastTask()) return go(lastTask()); return say(tr('needWhich')); }
+  return pickTask(q, {}, go);
+}
+
+// Free time: "امتى فاضي بكرة", "when am I free tomorrow"
+function freeSlots(iso) {
+  const tt = settings.timetable || { startHour: 6, endHour: 23 };
+  let from = tt.startHour * 60;
+  const to = tt.endHour * 60;
+  if (iso === todayISO()) { const d = new Date(); from = Math.max(from, Math.ceil((d.getHours() * 60 + d.getMinutes()) / 15) * 15); }
+  const busy = tasksOn(iso).filter(x => x.startTime && !x.done)
+    .map(x => [hmToMin(x.startTime), x.endTime ? hmToMin(x.endTime) : hmToMin(x.startTime) + 60]).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let cur = from;
+  for (const [s, e] of busy) { if (s - cur >= 30) out.push([cur, Math.min(s, to)]); cur = Math.max(cur, e); if (cur >= to) break; }
+  if (to - cur >= 30) out.push([cur, to]);
+  return out.filter(([a, b]) => b - a >= 30);
+}
+function showFree(c) {
+  const iso = parseDate(c) || todayISO();
+  const slots = freeSlots(iso);
+  const tt = settings.timetable || { startHour: 6, endHour: 23 };
+  if (!slots.length) return say(m2('freeNone', { when: fmtDay(iso), a: fmtClock(fmtHM(tt.startHour * 60)), b: fmtClock(fmtHM(tt.endHour * 60)) }));
+  const rows = slots.slice(0, 8).map(([a, b]) => `<li>🟢 ${fmtClock(fmtHM(a))} – ${fmtClock(fmtHM(b))} <span class="ai-sub">· ${fmtMinutes(b - a)}</span></li>`).join('');
+  const [a] = slots[0];
+  say(`${m2('free', { when: fmtDay(iso) })}<ul class="ai-list">${rows}</ul>`, [
+    { label: m2('freeAdd'), run: () => fillTask({ dateKey: iso, time: { start: fmtHM(a), end: fmtHM(Math.min(a + 60, slots[0][1])) } }) },
+  ]);
+}
+
+// Daily study goal
+function showGoal() {
+  const goalMin = Math.round((Number(settings.pomodoro?.dailyGoalHours) || 0) * 60);
+  if (!goalMin) return say(m2('goalSet', { goal: '—' }));
+  const done = minutesOn(todayISO());
+  const pct = Math.min(100, Math.round(done / goalMin * 100));
+  const rest = done >= goalMin ? m2('goalDone') : m2('goalLeft', { left: fmtMinutes(goalMin - done) });
+  say(m2('goal', { goal: fmtMinutes(goalMin), done: fmtMinutes(done), pct, rest }),
+    done < goalMin ? [{ label: L === 'ar' ? '⏱️ يلا 25 دقيقة' : '⏱️ Start 25 min', run: () => { const r = store.study.start(); say(r === 'running' ? tr('timerRunning') : tr('timerStarted', { on: '' })); } }] : []);
+}
+async function setGoal(c) {
+  const r = c.take(`(?<n>\\d{1,2}(?:\\.\\d)?)\\s?(?<u>ساعه|ساعات|h|hours?)|(?<two>ساعتين)|(?<n2>\\d{2,3})\\s?(?:دقيقه|min|minutes?)`);
+  if (!r) return showGoal();
+  const hours = r.g.two ? 2 : r.g.n2 ? Math.round(+r.g.n2 / 6) / 10 : +r.g.n;
+  if (!hours || hours > 16) return showGoal();
+  const next = JSON.parse(JSON.stringify(settings));
+  next.pomodoro.dailyGoalHours = hours;
+  await saveSettings(next);
+  say(m2('goalSet', { goal: fmtMinutes(Math.round(hours * 60)) }));
+}
+
+// Timer status
+function timerStatus() {
+  const s = store.study?.state();
+  if (!s || s.status === 'idle') return say(m2('tIdle'), [{ label: L === 'ar' ? '⏱️ شغله' : '⏱️ Start it', run: () => { store.study.start(); say(tr('timerStarted', { on: '' })); } }]);
+  const sec = Math.max(0, Math.round((s.remainingMs || 0) / 1000));
+  const left = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const mode = M2_TX[L].modes[s.mode] || s.mode;
+  say(m2(s.status === 'running' ? 'tRun' : 'tPaused', { mode, left }));
+}
+
+/** Tasks on the same day whose time overlaps. */
+function clashesWith(fields, exceptId = null) {
+  if (!fields.startTime) return [];
+  const a = hmToMin(fields.startTime), b = fields.endTime ? hmToMin(fields.endTime) : a + 60;
+  return tasksOn(fields.dateKey).filter(x => x.id !== exceptId && x.startTime && !x.done).filter(x => {
+    const s = hmToMin(x.startTime), e = x.endTime ? hmToMin(x.endTime) : s + 60;
+    return s < b && a < e;
+  });
+}
+const clashLine = list => (list.length ? '<br>' + m2('clash', { list: list.slice(0, 3).map(x => `<b>${esc(x.name)}</b> (${fmtClock(x.startTime)})`).join('، ') }) : '');
+
 // ── Questions about the site ("how do I…", "what is XP") ──
 const QW = 'ازاي|اذاي|ازاى|ازاي|كيف|يعني\\sايه|يعني\\sاي|ايه\\sهو|ايه\\sهي|ايه\\sهما|ايه\\sفايده|ايه\\sلازمه|فين|ليه|اقدر|ينفع|ممكن\\sاعرف|عايز\\sاعرف|عاوز\\sاعرف|اشرح|اشرحلي|فهمني|وضحلي|عرفني|how|what\\sis|what\\sare|what\\sdoes|what\\u0027?s\\sa|where|why|can\\si|explain|tell\\sme\\sabout';
 const KBX = {
@@ -1369,6 +1531,10 @@ async function handle(text) {
   const n = c.n;
   if (!n) return;
 
+  // ── Timer status ("فاضل قد ايه في التايمر", "time left") ──
+  if (((c.has('(?:ال)?تايمر|timer|(?:ال)?بومودورو|pomodoro|(?:ال)?عداد') && c.has(`فاضل|باقي|left|status|remaining|كام|قد\\sايه|حاله|وصل`)) || c.has(`فاضل\\sكام\\s(?:دقيقه|ثانيه)|how\\smuch\\stime\\sleft|time\\sleft`))
+    && !c.has(`ذاكرت|studied|مهام|مهمه|tasks?|ازاي|اذاي|how\\sdoes|what\\sis`)) return timerStatus();
+
   // ── A question about the site → answer it (unless it carries a day/time: then it's a command) ──
   const isQ = c.has(QW);
   if (isQ && !c.has(V.help)) {
@@ -1386,6 +1552,7 @@ async function handle(text) {
 
   // ── Timer ──
   const timerWord = '(?:ال)?تايمر|timer|(?:ال)?بومودورو|pomodoro|focus|(?:ال)?فوكس|(?:ال)?عداد|(?:ال)?مذاكره';
+
   if (c.has(`(?:وقف|اوقف|pause|hold)\\s(?:${timerWord})|(?:${timerWord})\\s(?:وقف|pause)`)) {
     return say(store.study?.pause() ? tr('timerPaused') : tr('timerIdle'));
   }
@@ -1461,6 +1628,25 @@ async function handle(text) {
   // ── Exams ──
   if (c.has(`(?:ال)?امتحان|(?:ال)?امتحانات|امتحاناتي|(?:ال)?اختبار|exam|exams|test|quiz|midterm|final`)) return examCommand(c);
 
+  // ── Search, rename, copy, free time, goal ──
+  if (c.has(`دور\\sعلى|دور\\sعلي|دورلي\\sعلى|ابحث\\sعن|ابحث|بحث\\sعن|search\\sfor|search|find|look\\sfor`) && !c.has(V.add)) {
+    c.take(`دور\\sعلى|دور\\sعلي|دورلي\\sعلى|ابحث\\sعن|ابحث|بحث\\sعن|search\\sfor|search|find|look\\sfor`);
+    return searchTasks(clean(c.rest(), `${LEAD}|مهمه|مهام|tasks?`, TRAIL));
+  }
+  if (c.has(`(?:غير|غيري|عدل|بدل)\\s(?:اسم|اسمها|اسمه)|rename|سمي`)) {
+    c.take(`(?:غير|غيري|عدل|بدل)\\s(?:اسم|اسمها|اسمه)|rename|سمي`);
+    return renameCmd(c.rest());
+  }
+  if (c.has(`كرر|انسخ|نسخ|اعمل\\sنسخه\\sمن|copy|duplicate|repeat`) && !c.has(`كل\\s|every|daily|يوميا`)) {
+    c.take(`كرر|انسخ|نسخ|اعمل\\sنسخه\\sمن|copy|duplicate|repeat`);
+    return copyCmd(c);
+  }
+  if (c.has(`(?:امتي|امته|وقت|ساعه|اوقات)\\s(?:انا\\s)?فاضي|فاضي\\s(?:امتي|امته)|وقتي\\sالفاضي|الوقت\\sالفاضي|free\\stime|free\\sslots?|when\\sam\\si\\sfree|am\\si\\sfree`)) return showFree(c);
+  if (c.has(`هدفي|الهدف|هدف\\sالمذاكره|my\\sgoal|daily\\sgoal|study\\sgoal|goal`)) {
+    if (c.has(`${V.move}|خليه|اجعل|set|make|change`)) return setGoal(c);
+    return showGoal();
+  }
+
   // ── Bulk actions ──
   if (c.has(ALL) && c.has(`مهام|المهام|حاجه|الحاجات|tasks|everything|كله|كلها`) || c.has(`كل\\s(?:اللي|المتاخر)|everything|all\\s(?:my\\s)?tasks|all\\soverdue`)) {
     if (c.has(V.move) && !c.has(`^(?:${V.add})`)) return moveAll(text);
@@ -1526,11 +1712,14 @@ async function handle(text) {
   // ── Move / change ──
   if (c.has(V.move) && !c.has(`^(?:${V.add})`)) {
     c.take(V.move);
-    const dateKey = parseDate(c);
+    let dateKey = parseDate(c);
     const time = parseTime(c, { allowBare: true });
+    if (!dateKey && time?.today) dateKey = todayISO();
     const prio = parsePriority(c);
+    const cat = c.has(`تبع|ماده|subject|under|category`) ? parseSubject(c, { consume: true }) : null;
+    if (cat) c.take(`تبع|ماده|في\\sماده|subject|under|category|the\\ssubject`);
     const q = clean(c.rest(), `${LEAD}|اولويه|priority|ميعاد|معاد|وقت|time|date`, `${TRAIL}|اولويه|priority|لـ|ل|الى|to|into|بقت|تبقى|تبقي|يبقى|be`);
-    const go = task => changeTask(task, { dateKey, time, prio });
+    const go = task => changeTask(task, { dateKey, time, prio, cat: cat ? cat.id : undefined });
     if (isIt(q) && lastTask()) return go(lastTask());
     if (!q || isIt(q)) return askOn() ? askTask(tr('qWhichTask'), todaysPending(), go) : say(tr('needWhich'));
     return pickTask(q, {}, go);
@@ -1560,8 +1749,8 @@ async function handle(text) {
   return say(st('unsure', { q: esc(text.length > 40 ? text.slice(0, 40) + '…' : text) }), [{ label: tr('asTask'), run: () => addTask(new Ctx(text)) }], true);
 }
 
-function changeTask(task, { dateKey, time, prio }) {
-  if (!dateKey && !time && !prio) {
+function changeTask(task, { dateKey, time, prio, cat }) {
+  if (!dateKey && !time && !prio && cat === undefined) {
     if (!askOn()) return say(tr('nothingToChange', { name: esc(task.name) }), [{ label: tr('open'), run: () => store.api.openEditTask(task) }]);
     return ask(tr('qChange', { name: esc(task.name) }), [{ label: tr('open'), value: 'open' }], text => {
       const c = new Ctx(text);
@@ -1574,14 +1763,16 @@ function changeTask(task, { dateKey, time, prio }) {
     if (dateKey) patch.dateKey = dateKey;
     if (t2) { patch.startTime = t2.start; patch.endTime = t2.end || shiftEnd(task, t2.start); }
     if (prio) patch.priority = prio;
-    const before = { dateKey: toISODate(task.dateKey), startTime: task.startTime || null, endTime: task.endTime || null, priority: task.priority || 'medium' };
+    if (cat !== undefined) patch.categoryId = cat;
+    const before = { dateKey: toISODate(task.dateKey), startTime: task.startTime || null, endTime: task.endTime || null, priority: task.priority || 'medium', categoryId: task.categoryId || null };
     await store.api.updateTask(task.id, patch);
     lastAction = { undo: () => store.api.updateTask(task.id, before) };
     const after = { ...task, ...patch };
     const changes = [];
     if (patch.dateKey || patch.startTime) changes.push(whenText(after));
     if (patch.priority) changes.push(tr('prio', { p: tr('prioNames')[patch.priority] }));
-    say(tr('moved', { name: esc(task.name), changes: esc(changes.join('، ')) }), undoBtns(after));
+    if (patch.categoryId) changes.push(tr('subject', { s: (store.categories || []).find(x => x.id === patch.categoryId)?.name || '' }));
+    say(tr('moved', { name: esc(task.name), changes: esc(changes.join('، ')) }) + clashLine(patch.startTime || patch.dateKey ? clashesWith({ ...after, dateKey: toISODate(after.dateKey) }, task.id) : []), undoBtns(after));
   });
 }
 
@@ -1597,8 +1788,9 @@ function shiftEnd(task, newStart) {
 async function addTask(c) {
   c.take(V.add);
   const repeat = parseRepeat(c);
-  const dateKey = parseDate(c) || (repeat ? todayISO() : null);
+  let dateKey = parseDate(c) || (repeat ? todayISO() : null);
   const time = parseTime(c, { allowBare: true });
+  if (!dateKey && time?.today) dateKey = todayISO();
   const priority = parsePriority(c);
   const subj = parseSubject(c);
   // A quoted name wins: ضيف "مراجعة الفصل 3" بكرة
@@ -1644,7 +1836,7 @@ async function saveTask(d) {
   const extra = [];
   if (priority !== 'medium') extra.push(tr('prio', { p: tr('prioNames')[priority] }));
   if (subj) extra.push(tr('subject', { s: subj.name }));
-  say(tr('added', { name: esc(fields.name), when: esc(whenText(fields)), extra: extra.length ? '، ' + esc(extra.join('، ')) : '' }),
+  say(tr('added', { name: esc(fields.name), when: esc(whenText(fields)), extra: extra.length ? '، ' + esc(extra.join('، ')) : '' }) + clashLine(clashesWith(fields, id)),
     undoBtns({ id, ...fields }));
 }
 
@@ -1707,6 +1899,15 @@ function findExam(c) {
 
 async function examCommand(c) {
   const examWord = `(?:لل|ل|ب|ال)?امتحان(?:ات)?(?:ي)?|(?:ال)?اختبار|exams?|tests?|quiz|midterm|final`;
+  if (c.has(V.del)) {
+    c.take(V.del); c.take(examWord);
+    const e = findExam(c);
+    if (!e) return say(tr('examNone'));
+    return say(m2('examDelQ', { name: esc(examName(e)), when: esc(fmtDay(e.date)) }), [
+      { label: '🗑️ ' + tr('yes'), danger: true, run: async () => { await store.study.deleteExam(e.id); say(m2('examDeleted', { name: esc(examName(e)) })); } },
+      { label: tr('no'), run: () => say(tr('cancelled')) },
+    ]);
+  }
   if (c.has(V.add)) {
     c.take(V.add); c.take(examWord);
     const date = parseDate(c);
