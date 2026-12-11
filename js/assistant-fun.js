@@ -823,9 +823,10 @@ const NOT_GOT = {
 };
 /**
  * The reply when nothing matched: suggestions, "add as a task", and how to teach me.
- * head replaces the first line; learnAs is the message to learn when a suggestion is picked (null: don't learn).
+ * head replaces the first line; learnAs is the message to learn when a suggestion is picked (null: don't learn);
+ * extra buttons go first.
  */
-export function notUnderstood(text, n, { canTask = true, head = null, teach = true, learnAs = text } = {}) {
+export function notUnderstood(text, n, { canTask = true, head = null, teach = true, learnAs = text, extra = [] } = {}) {
   const q = api.esc(text.length > 40 ? text.slice(0, 40) + '…' : text);
   const found = suggest(n);
   const list = (found.length ? found : DEFAULT_SUGG.map(i => SUGG[i])).slice(0, 3);
@@ -846,6 +847,7 @@ export function notUnderstood(text, n, { canTask = true, head = null, teach = tr
     };
   });
   if (canTask && words <= 10) btns.push({ label: api.tr('asTask'), run: () => api.addTask(text) });
+  btns.unshift(...extra);
   const L = isAr() ? 'ar' : 'en';
   const first = head || fill(pick(NOT_GOT[L][found.length ? 'some' : 'none']), { q });
   const hint = teach && words <= 4 ? `<div class="ai-hint">🧠 ${T(`عايز تعلّمني؟ قولي: <b>لما أقول «${q}» يعني …</b>`, `Want to teach me? Say: <b>when I say "${q}" it means …</b>`)}</div>` : '';

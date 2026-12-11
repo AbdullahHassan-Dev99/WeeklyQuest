@@ -767,7 +767,7 @@ const CHAT = [
   { id: 'no', p: ['لا', 'لأ', 'لاء', 'لا شكرا', 'مش عايز', 'no', 'nope', 'no thanks', 'nah'] },
   { id: 'name', p: ['انت مين', 'مين انت', 'انت ايه', 'انت بتاع ايه', 'who are you', 'what are you', 'اسمك ايه', 'انت اسمك ايه', 'اسمك', 'what is your name', 'whats your name', 'your name'] },
   { id: 'me', p: ['انا مين', 'اسمي ايه', 'تعرف اسمي', 'انت عارفني', 'تعرفني', 'who am i', 'what is my name', 'whats my name', 'do you know me'] },
-  { id: 'time', p: ['الساعه كام', 'الساعه كام دلوقتي', 'كام الساعه', 'الوقت كام', 'what time is it', 'time now', 'current time'] },
+  { id: 'time', p: ['الساعه كام', 'الساعه كام دلوقتي', 'كام الساعه', 'الوقت كام', 'الوقت ايه', 'ايه الوقت', 'الساعه ايه', 'what time is it', 'time now', 'current time', 'whats the time', 'what is the time', 'whats the time now', 'the time'] },
   { id: 'date', p: ['النهارده ايه', 'النهارده كام', 'النهارده يوم ايه', 'احنا يوم ايه', 'احنا في يوم ايه', 'التاريخ', 'تاريخ النهارده', 'احنا كام في الشهر', 'what day is it', 'whats the date', 'what is the date', 'today date', 'what is today'] },
   { id: 'back', p: ['رجعت', 'انا رجعت', 'جيت', 'انا جيت', 'انا هنا', 'i am back', 'im back', 'back'] },
   { id: 'sleep', p: ['هنام', 'رايح انام', 'هروح انام', 'هنام بقى', 'انا هنام', 'نعسان', 'عايز انام', 'going to sleep', 'going to bed', 'sleepy', 'im sleepy'] },
@@ -797,7 +797,7 @@ const CHAT = [
   { id: 'understand', p: ['انت فاهمني', 'فاهمني', 'انت بتفهم', 'بتفهم', 'بتفهمني', 'انت بتفهمني', 'فاهم قصدي', 'فاهم انا بقول ايه', 'do you understand', 'do you understand me', 'you understand', 'understand me'] },
   { id: 'opinion', p: ['ايه رايك فيا', 'رايك فيا', 'رايك فيا ايه', 'ايه رايك فيا بصراحه', 'انت شايفني ازاي', 'شايفني ازاي', 'انا كويس ولا لا', 'انا شاطر', 'انا شاطر ولا لا', 'rate me', 'how am i', 'am i good', 'thoughts on me', 'what about me'] },
   { id: 'secret', p: ['قولي سر', 'عندك سر', 'قولي سر محدش يعرفه', 'احكيلي سر', 'tell me a secret', 'a secret', 'any secrets'] },
-  { id: 'confused', p: ['ايه الكلام ده', 'ايه يا عم الكلام ده', 'ايه ده', 'بتقول ايه', 'انت بتقول ايه', 'ايه اللي بتقوله ده', 'مش فاهم', 'مش فاهمه', 'مفهمتش', 'انا مش فاهم', 'انا مش فاهمه', 'مش فاهم حاجه', 'مش فاهمه حاجه', 'مفهمتش حاجه', 'ازاي يعني', 'يعني ايه', 'مش فاهم قصدك', 'i dont understand', 'i do not understand', 'i dont get it', 'confused', 'im confused', 'i am confused', 'what do you mean'] },
+  { id: 'confused', p: ['ايه الكلام ده', 'ايه يا عم الكلام ده', 'ايه ده', 'بتقول ايه', 'انت بتقول ايه', 'ايه اللي بتقوله ده', 'مش فاهم', 'مش فاهمه', 'مفهمتش', 'انا مش فاهم', 'انا مش فاهمه', 'مش فاهم حاجه', 'مش فاهمه حاجه', 'مفهمتش حاجه', 'ازاي يعني', 'يعني ايه', 'مش فاهم قصدك', 'قصدك ايه', 'تقصد ايه', 'يعني ايه الكلام ده', 'ايه معني الكلام ده', 'معني كده ايه', 'i dont understand', 'what does that mean', 'what is that supposed to mean', 'i do not understand', 'i dont get it', 'confused', 'im confused', 'i am confused', 'what do you mean'] },
   { id: 'annoyed', p: ['اسكت', 'اسكت بقى', 'بس بقى', 'بطل رغي', 'كفايه رغي', 'انت رغاي', 'انت مضايقني', 'shut up', 'stop talking', 'be quiet', 'you are annoying', 'youre annoying', 'annoying'] },
   { id: 'kidding', p: ['بتهزر', 'انت بتهزر', 'بتهرج', 'انت بتهرج', 'بتتريق', 'انت بتتريق', 'are you kidding', 'are you serious', 'you kidding'] },
   { id: 'really', p: ['بجد', 'بجد والله', 'والله', 'والله العظيم', 'حقيقي', 'حقيقي والله', 'really', 'seriously', 'for real', 'fr', 'is that true', 'are you sure'] },
@@ -2372,20 +2372,26 @@ const OUT_TX = {
   en: 'That\'s outside what I can do 🙏 I only work inside the site: your tasks, studying and exams. I can add it as a task so you don\'t forget.',
 };
 
-// ── "يعني إيه X؟" that I can't answer: a task to look it up ──
-const WHAT_PRE = /^(?:(?:هو|هي|طب|طيب)\s)?(?:يعني\s(?:ايه|اي)|ايه\s(?:هو|هي|معني)|معني|what\s(?:is|are)(?:\s(?:a|an|the))?|what\u0027?s(?:\s(?:a|an|the))?|whats(?:\s(?:a|an|the))?|define|meaning\sof)\s(?<x>.+)$/d;
-const WHAT_SUF = /^(?<x>.+?)\s(?:يعني\s(?:ايه|اي)|معناها\s(?:ايه|اي)|معناه\s(?:ايه|اي)|means\swhat)$/d;
-function whatIsX(c) {
+// ── "يعني إيه X؟" or "what is X?" that I can't answer: a task to look it up ──
+// A meaning question gets "I don't know what X means"; any other "what is …" is outside the site
+const MEAN_PRE = /^(?:(?:هو|هي|طب|طيب)\s)?(?:يعني\s(?:ايه|اي)|ايه\sمعني|معني|meaning\sof|define|what\s(?:is|are)\s(?:a|an)|what\u0027?s\s(?:a|an)|whats\s(?:a|an))\s(?<x>.+)$/d;
+const MEAN_SUF = /^(?:what\sdoes\s(?<x2>.+?)\smean|(?<x>.+?)\s(?:يعني\s(?:ايه|اي)|معناها\s(?:ايه|اي)|معناه\s(?:ايه|اي)|means\swhat))$/d;
+const ASK_PRE = /^(?:(?:هو|هي|طب|طيب)\s)?(?:ايه\s(?:هو|هي|هما)|what\s(?:is|are)(?:\sthe)?|what\u0027?s(?:\sthe)?|whats(?:\sthe)?)\s(?<x>.+)$/d;
+const THIS_W = /^(?:ده|دي|دا|كده|كدا|الكلام\sده|الكلمه\sدي|this|that|it)$/;
+function whatIsX(c, text) {
   const n = c.n.replace(/[?!.]+$/, '').trim();
-  const m = WHAT_PRE.exec(n) || WHAT_SUF.exec(n);
+  let m = MEAN_PRE.exec(n) || MEAN_SUF.exec(n);
+  const meaning = !!m;
+  if (!m) m = ASK_PRE.exec(n);
   if (!m) return false;
-  const [a, b] = m.indices.groups.x;
+  const [a, b] = m.indices.groups.x || m.indices.groups.x2;
   const x = c.orig.slice(a, b).replace(/^[\s"«“]+|[\s"»”?؟!.]+$/g, '').trim();
-  if (!x || x.length > 40 || x.split(/\s+/).length > 5) return false;
+  if (!x || x.length > 40 || x.split(/\s+/).length > 5 || THIS_W.test(normText(x))) return false;
   const name = L === 'ar' ? `أدور على: ${x}` : `Look up: ${x}`;
+  const look = { label: `🔎 ${L === 'ar' ? 'ضيف' : 'Add'}: ${name}`.slice(0, 60), run: () => saveTask({ name, dateKey: todayISO(), time: null, priority: 'low', categoryId: null }) };
+  if (!meaning) return notUnderstood(text, c.n, { head: st('outScope'), canTask: false, teach: false, learnAs: null, extra: [look] }) || true;
   say(L === 'ar' ? `معرفش معنى «<b>${esc(x)}</b>» 🙈 أنا مساعد الموقع، ومعنديش إنترنت ولا قاموس. تحب أضيف مهمة تفكرك تدور عليها؟`
-    : `I don't know what “<b>${esc(x)}</b>” means 🙈 I'm the site's assistant, with no internet or dictionary. Want a task to look it up?`,
-  [{ label: `🔎 ${L === 'ar' ? 'ضيف' : 'Add'}: ${name}`.slice(0, 60), run: () => saveTask({ name, dateKey: todayISO(), time: null, priority: 'low', categoryId: null }) }]);
+    : `I don't know what “<b>${esc(x)}</b>” means 🙈 I'm the site's assistant, with no internet or dictionary. Want a task to look it up?`, [look]);
   return true;
 }
 
@@ -2680,7 +2686,7 @@ async function handle(text) {
   if (guessFallback(text)) return;
   if (hit && hit.score >= 2) return kbReply(hit);
   // "يعني إيه X؟" I can't answer: offer a task to look it up
-  if (whatIsX(c)) return;
+  if (whatIsX(c, text)) return;
   // A question I can't answer is outside the site; anything else: "did you mean …?" buttons
   if (isQ || /[?؟]\s*$/.test(text) || c.has('مين|امتي|ليه|كام|ايه|who|what|when|why|which')) return notUnderstood(text, n, { head: st('outScope'), canTask: false, teach: false, learnAs: null });
   pending = { text };
