@@ -342,29 +342,32 @@ async function initApp() {
 
   if (!appWired) {
     appWired = true;
-    setupScheduleControls();
-    setupSettingsModal(showToast);
-    initStudyUI();
-    initStats();
-    initGuide();
-    initPartnerUI();
-    initAssistant();
+    // One part failing to start must not stop the others (e.g. Study Buddy)
+    const safe = (name, fn) => { try { fn(); } catch (e) { console.error(`init ${name}`, e); } };
+    safe('schedule', setupScheduleControls);
+    safe('settings', () => setupSettingsModal(showToast));
+    safe('study', initStudyUI);
+    safe('stats', initStats);
+    safe('guide', initGuide);
+    safe('partner', initPartnerUI);
+    safe('assistant', initAssistant);
     on('settings', onSettingsChanged);
     on('sessions', () => { updateDayStats(); updateHeaderStats(); if (activeTab() === 'weekly') renderWeeklyReview(); });
     on('exams', () => renderActiveScheduleView());
     on('profile', updateHeaderStats);
   } else {
-    initStudyUI();
+    try { initStudyUI(); } catch (e) { console.error('init study', e); }
   }
 
-  await loadCategories();
-  loadTasks();
-  watchProfile();
-  startStudyData(showToast);
-  startPartner(showToast);
-  startReminderLoop();
-  maybeShowGuide(currentUser.uid);
-  startAssistant();
+  const run = (name, fn) => { try { fn(); } catch (e) { console.error(`start ${name}`, e); } };
+  try { await loadCategories(); } catch (e) { console.error('categories', e); }
+  run('tasks', loadTasks);
+  run('profile', watchProfile);
+  run('study', () => startStudyData(showToast));
+  run('partner', () => startPartner(showToast));
+  run('reminders', startReminderLoop);
+  run('guide', () => maybeShowGuide(currentUser.uid));
+  run('assistant', startAssistant);
 
   renderPriorityOptions();
   updateHeaderStats();
