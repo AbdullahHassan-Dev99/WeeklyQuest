@@ -156,7 +156,7 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
         : `Add exams in the Study tab → <b>＋ Exam</b>, or tell me <i>add exam physics on 20/12 at 9am</i>.${e.boostEnabled ? ` <b>${e.boostDays}</b> days before an exam, that subject's tasks get a priority boost, and in the last <b>${e.criticalDays}</b> days they become critical.` : ''} I can also make you a study plan up to the exam.`;
     },
     b: (L, x) => [
-      { label: L === 'ar' ? '📝 ضيف امتحان' : '📝 Add an exam', run: () => { goTab('study')(); setTimeout(() => $('add-exam-btn')?.click(), 60); } },
+      { label: L === 'ar' ? '📝 ضيف امتحان' : '📝 Add an exam', run: () => store.study?.openExamModal() },
       { label: L === 'ar' ? '📅 اعملي خطة' : '📅 Make a plan', run: x.plan },
     ],
   },

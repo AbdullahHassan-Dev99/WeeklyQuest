@@ -315,6 +315,7 @@ store.study = {
     return ref.id;
   },
   deleteExam: id => deleteDoc(doc(db, 'users', store.user.uid, 'exams', id)),
+  openExamModal: () => openExamModal(),
 };
 
 export function startFocusForTask(task) {
@@ -591,8 +592,10 @@ function openExamModal(exam = null) {
 }
 
 function setupExamUI() {
-  $('add-exam-btn').addEventListener('click', () => openExamModal());
-  $('show-past-exams').addEventListener('change', renderExams);
+  // The exams list is no longer on the Study page; exams can still be added
+  // by the assistant, and they still boost their subject's tasks.
+  $('add-exam-btn')?.addEventListener('click', () => openExamModal());
+  $('show-past-exams')?.addEventListener('change', renderExams);
   const close = () => $('exam-modal').classList.add('hidden');
   $('close-exam-modal').addEventListener('click', close);
   $('cancel-exam').addEventListener('click', close);
