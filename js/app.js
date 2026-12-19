@@ -24,6 +24,7 @@ import { startPartner, stopPartner, initPartnerUI, renderPartnerView } from './p
 import { requestNotifPermission, startReminderLoop, stopReminderLoop } from './notify.js';
 import { initGuide, maybeShowGuide } from './guide.js';
 import { initAssistant, startAssistant, stopAssistant } from './assistant.js';
+import { initAdmin, isBanned, watchMyRole, stopRoleWatch } from './admin.js';
 import { uploadFile, openAttachment, deleteFilesOf, kindIcon, fmtSize, cleanUrl } from './attachments.js';
 
 // ══════════════════════════════════════════════════════
@@ -293,10 +294,15 @@ $('logout-btn').addEventListener('click', () => { $('user-dropdown').classList.a
 function showAuthError(id, msg) { const el = $(id); el.textContent = msg; el.classList.remove('hidden'); }
 function friendlyAuthError(code) { const m = t(code); return m === code ? t('somethingWrong') : m; }
 
+function kickedOut() {
+  signOut(auth).catch(() => {});
+  showAuthError('login-error', t('accountBanned'));
+}
+
 function teardown() {
   if (tasksUnsub) { tasksUnsub(); tasksUnsub = null; }
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
-  stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop(); stopAssistant();
+  stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop(); stopAssistant(); stopRoleWatch();
   allTasks = []; categories = []; userProfile = null;
 }
 
@@ -304,6 +310,8 @@ onAuthStateChanged(auth, async user => {
   if (user) {
     if (pendingRegistration) await pendingRegistration.catch(() => {});
     if (auth.currentUser !== user) return;   // signed out meanwhile
+    // A kicked account is signed straight back out
+    if (await isBanned(user)) { kickedOut(); return; }
     currentUser = user;
     $('auth-overlay').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -368,6 +376,8 @@ async function initApp() {
   run('reminders', startReminderLoop);
   run('guide', () => maybeShowGuide(currentUser.uid));
   run('assistant', startAssistant);
+  run('role', () => watchMyRole(currentUser, kickedOut));
+  run('admin', () => initAdmin(showToast));
 
   renderPriorityOptions();
   updateHeaderStats();

@@ -1795,3 +1795,27 @@ button.link { background: none; border: none; padding: 0; font: inherit; font-si
   .study-tasks-head h3 { flex-basis: 100%; }
   .study-tasks-head .seg { margin-inline-end: auto; }
 }
+
+/* ══════ Admin page ══════ */
+button.topbar-brand { background: none; border: none; padding: 0; color: inherit; cursor: default; }
+button.topbar-brand.is-admin { cursor: pointer; }
+button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
+.admin-search { width: 220px; }
+.admin-note { margin-bottom: 14px; }
+.admin-table td { vertical-align: middle; }
+.admin-table tr.is-banned td { opacity: 0.6; }
+.adm-user { display: flex; align-items: center; gap: 8px; }
+.adm-name { font-weight: 600; }
+.adm-you { font-size: 0.7rem; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,0.08); color: var(--text-secondary); }
+.adm-email { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; color: var(--text-secondary); }
+.adm-pass { color: var(--text-muted); letter-spacing: 2px; cursor: help; }
+.adm-role-sel { padding: 6px 10px; font-size: 0.85rem; min-width: 120px; }
+.adm-role.owner { font-size: 0.8rem; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: rgba(251,191,36,0.12); color: var(--neon-gold); }
+.adm-status { font-size: 0.78rem; font-weight: 600; padding: 3px 10px; border-radius: 99px; }
+.adm-status.ok { background: rgba(52,211,153,0.1); color: var(--neon-green); }
+.adm-status.banned { background: rgba(248,113,113,0.12); color: var(--neon-red); }
+.adm-actions { white-space: nowrap; }
+.adm-actions .btn { margin-inline-end: 4px; }
+.adm-kick { background: rgba(248,113,113,0.12); color: var(--neon-red); border: 1px solid rgba(248,113,113,0.35); }
+.adm-kick:hover { background: rgba(248,113,113,0.2); }
+@media (max-width: 680px) { .admin-search { width: 100%; } }

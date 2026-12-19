@@ -15,28 +15,29 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=2026-12-20b" />
+  <link rel="stylesheet" href="css/style.css?v=2026-12-20c" />
   <!-- Version every module so a browser never mixes new HTML with old cached JS.
        Bump the version (?v=) on each release. -->
   <script type="importmap">
 {
     "imports": {
-      "./js/app.js": "./js/app.js?v=2026-12-20b",
-      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-20b",
-      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-20b",
-      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-20b",
-      "./js/assistant.js": "./js/assistant.js?v=2026-12-20b",
-      "./js/attachments.js": "./js/attachments.js?v=2026-12-20b",
-      "./js/dates.js": "./js/dates.js?v=2026-12-20b",
-      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-20b",
-      "./js/guide.js": "./js/guide.js?v=2026-12-20b",
-      "./js/i18n.js": "./js/i18n.js?v=2026-12-20b",
-      "./js/notify.js": "./js/notify.js?v=2026-12-20b",
-      "./js/partner.js": "./js/partner.js?v=2026-12-20b",
-      "./js/settings.js": "./js/settings.js?v=2026-12-20b",
-      "./js/stats.js": "./js/stats.js?v=2026-12-20b",
-      "./js/store.js": "./js/store.js?v=2026-12-20b",
-      "./js/study.js": "./js/study.js?v=2026-12-20b"
+      "./js/admin.js": "./js/admin.js?v=2026-12-20c",
+      "./js/app.js": "./js/app.js?v=2026-12-20c",
+      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-20c",
+      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-20c",
+      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-20c",
+      "./js/assistant.js": "./js/assistant.js?v=2026-12-20c",
+      "./js/attachments.js": "./js/attachments.js?v=2026-12-20c",
+      "./js/dates.js": "./js/dates.js?v=2026-12-20c",
+      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-20c",
+      "./js/guide.js": "./js/guide.js?v=2026-12-20c",
+      "./js/i18n.js": "./js/i18n.js?v=2026-12-20c",
+      "./js/notify.js": "./js/notify.js?v=2026-12-20c",
+      "./js/partner.js": "./js/partner.js?v=2026-12-20c",
+      "./js/settings.js": "./js/settings.js?v=2026-12-20c",
+      "./js/stats.js": "./js/stats.js?v=2026-12-20c",
+      "./js/store.js": "./js/store.js?v=2026-12-20c",
+      "./js/study.js": "./js/study.js?v=2026-12-20c"
     }
   }
   </script>
@@ -135,7 +136,7 @@
 
     <header class="topbar glass">
       <div class="topbar-left">
-        <span class="topbar-brand" dir="ltr"><span class="logo-weekly">Weekly</span><span class="logo-quest">Quest</span></span>
+        <button type="button" class="topbar-brand" id="topbar-brand-btn" dir="ltr"><span class="logo-weekly">Weekly</span><span class="logo-quest">Quest</span></button>
       </div>
       <div class="topbar-center">
         <nav class="tab-nav">
@@ -584,6 +585,44 @@
             <span class="h2h-val" id="h2h-partner-hrs">0</span>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ──── ADMIN (owner only, opened from the WeeklyQuest name) ──── -->
+    <section id="tab-admin-panel" class="tab-panel">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h2 class="panel-title" data-i18n="adminTitle">Admin</h2>
+          <p class="panel-sub" id="admin-count"></p>
+        </div>
+        <div class="panel-actions">
+          <input type="search" id="admin-search" class="select-field admin-search" data-i18n-ph="adminSearch" placeholder="Search name or email" />
+          <button class="btn btn-outline btn-sm" id="admin-refresh" data-i18n="adminRefresh">Refresh</button>
+          <button class="btn btn-outline btn-sm" id="admin-back" data-i18n="adminBack">Back</button>
+        </div>
+      </div>
+      <p class="form-hint admin-note" data-i18n="adminPassNote">Passwords can't be shown: Firebase only keeps a scrambled copy that no one can read. Use "Reset password" to email the user a link to set a new one.</p>
+      <div id="admin-error" class="auth-error hidden"></div>
+      <div class="table-container glass">
+        <div class="table-responsive">
+          <table class="schedule-table admin-table">
+            <thead>
+              <tr>
+                <th data-i18n="adminName">Name</th>
+                <th data-i18n="email">Email</th>
+                <th data-i18n="password">Password</th>
+                <th data-i18n="adminJoined">Joined</th>
+                <th data-i18n="adminProgress">Progress</th>
+                <th data-i18n="adminRole">Role</th>
+                <th data-i18n="adminStatus">Status</th>
+                <th data-i18n="thActions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tbody"></tbody>
+          </table>
+        </div>
+        <div class="wcard-empty" id="admin-loading" data-i18n="adminLoading">Loading users…</div>
+        <div class="wcard-empty hidden" id="admin-empty" data-i18n="adminNone">No users match.</div>
       </div>
     </section>
   </div>

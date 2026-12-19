@@ -3,6 +3,13 @@
 > ⚠️ **Upgrading an existing deployment?** Publish the new `firestore.rules` (Step 4) **before** using the new version.
 > The new partner system stores the link in Firestore, so partners connected with the old version must reconnect once (enter the invite code again).
 
+## 🛡️ Admin page
+
+- Click the **WeeklyQuest** name at the top to open it (only works for the owner email set in `js/admin.js` → `OWNER_EMAIL` and in `firestore.rules` → `isSiteOwner()`; keep both the same).
+- Shows every user's name, email, join date and progress; give roles (Member / Moderator / Admin), **Kick** (ban until Unban) or send a **Reset password** email.
+- Passwords are never shown: Firebase only stores a one-way hash.
+- Needs the latest `firestore.rules` published (Step 4), otherwise the page says "No access yet".
+
 ## 🚀 Getting Started
 
 ### Step 1: Create a Firebase Project

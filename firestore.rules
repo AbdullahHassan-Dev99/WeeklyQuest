@@ -3,15 +3,32 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
-    function isOwner(userId) { return signedIn() && request.auth.uid == userId; }
+    // The site owner (admin page). Keep in sync with OWNER_EMAIL in js/admin.js
+    function isSiteOwner() {
+      return signedIn() && request.auth.token.email == '019abdullahhassan@gmail.com';
+    }
+    // Kicked by the owner: roles/{uid}.banned == true
+    function notBanned() {
+      return isSiteOwner()
+        || !exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        || get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('banned', false) != true;
+    }
+    function isOwner(userId) { return signedIn() && request.auth.uid == userId && notBanned(); }
     // userId has added the caller as a partner (see js/partner.js)
     function isPartnerOf(userId) {
-      return signedIn() && exists(/databases/$(database)/documents/users/$(userId)/partners/$(request.auth.uid));
+      return signedIn() && notBanned() && exists(/databases/$(database)/documents/users/$(userId)/partners/$(request.auth.uid));
+    }
+
+    // Roles + kicks: only the site owner writes; each user may read their own
+    match /roles/{uid} {
+      allow read: if isSiteOwner() || (signedIn() && request.auth.uid == uid);
+      allow write: if isSiteOwner();
     }
 
     match /users/{userId} {
       // Profile: owner reads/writes, a connected partner may read
-      allow read: if isOwner(userId) || isPartnerOf(userId);
+      // The site owner may read every profile for the admin page
+      allow read: if isOwner(userId) || isPartnerOf(userId) || isSiteOwner();
       allow write: if isOwner(userId);
 
       // Tasks and study sessions: a connected partner may read (for the partner tab)
