@@ -338,17 +338,108 @@ function renderTimerTime() {
   }
   if (timer.status === 'running') document.title = `${txt} · WeeklyQuest`;
   else document.title = 'WeeklyQuest';
+  renderTree(ms, total);
+  renderMoney();
+}
+
+// ══════════════════════════════════════════════════════
+//  TREE + MONEY
+//  A tree grows while you focus: seed → sprout → small → full tree.
+//  Every focus minute also earns virtual dollars.
+// ══════════════════════════════════════════════════════
+const DOLLARS_PER_MIN = 1;
+let lastTreeKey = '';
+
+function treeSVG(p) {
+  // p: 0..1 growth of the current focus session
+  const g = Math.max(0, Math.min(1, p));
+  const trunkH = g < 0.08 ? 0 : 14 + 66 * Math.min(1, (g - 0.08) / 0.62);
+  const trunkW = 4 + 8 * g;
+  const groundY = 170, topY = groundY - trunkH;
+  const crown = g < 0.2 ? 0 : 10 + 46 * Math.min(1, (g - 0.2) / 0.7);
+  const leaf = 'var(--tree-leaf, #34d399)', leaf2 = 'var(--tree-leaf2, #10b981)', bark = 'var(--tree-bark, #a16207)';
+  let svg = `<svg viewBox="0 0 200 190" width="100%" height="100%" role="img">
+    <ellipse cx="100" cy="${groundY + 6}" rx="62" ry="9" fill="rgba(255,255,255,0.06)"/>
+    <path d="M58 ${groundY + 4} Q100 ${groundY - 10} 142 ${groundY + 4} Z" fill="var(--tree-soil, #6b4f2a)"/>`;
+  if (trunkH === 0) {
+    // seed
+    svg += `<ellipse cx="100" cy="${groundY - 4}" rx="6" ry="4.5" fill="${bark}"/>`;
+  } else {
+    svg += `<path d="M${100 - trunkW / 2} ${groundY} L${100 - trunkW / 3} ${topY + 6} L${100 + trunkW / 3} ${topY + 6} L${100 + trunkW / 2} ${groundY} Z" fill="${bark}"/>`;
+    if (crown === 0) {
+      // sprout: two small leaves
+      svg += `<ellipse cx="${93}" cy="${topY + 2}" rx="8" ry="4" transform="rotate(-25 93 ${topY + 2})" fill="${leaf}"/>
+        <ellipse cx="${107}" cy="${topY + 2}" rx="8" ry="4" transform="rotate(25 107 ${topY + 2})" fill="${leaf2}"/>`;
+    } else {
+      const c = crown, cy = topY;
+      if (g > 0.45) svg += `<path d="M100 ${cy + c * 0.5} L${100 - c * 0.55} ${cy + c * 0.1} M100 ${cy + c * 0.7} L${100 + c * 0.55} ${cy + c * 0.25}" stroke="${bark}" stroke-width="${2 + 2 * g}" stroke-linecap="round"/>`;
+      svg += `<circle cx="100" cy="${cy}" r="${c * 0.72}" fill="${leaf2}"/>`;
+      if (g > 0.4) svg += `<circle cx="${100 - c * 0.55}" cy="${cy + c * 0.18}" r="${c * 0.5}" fill="${leaf}"/><circle cx="${100 + c * 0.55}" cy="${cy + c * 0.22}" r="${c * 0.5}" fill="${leaf2}"/>`;
+      if (g > 0.65) svg += `<circle cx="100" cy="${cy - c * 0.45}" r="${c * 0.52}" fill="${leaf}"/>`;
+      if (g >= 1) {
+        [[-0.4, -0.1], [0.35, -0.3], [0.1, 0.25], [-0.15, -0.55], [0.6, 0.15]].forEach(([dx, dy]) => {
+          svg += `<circle cx="${100 + dx * c}" cy="${cy + dy * c}" r="4" fill="var(--tree-fruit, #f87171)"/>`;
+        });
+      }
+    }
+  }
+  return svg + '</svg>';
+}
+
+function treeProgress(msLeft, total) {
+  if (timer.mode !== 'focus' || timer.status === 'idle') return 0;
+  return 1 - msLeft / total;
+}
+
+function renderTree(msLeft, total) {
+  const stage = $('tree-stage');
+  if (!stage) return;
+  const p = treeProgress(msLeft, total);
+  const pct = Math.floor(p * 100);
+  const key = `${timer.mode}|${timer.status}|${pct}|${getLangKey()}`;
+  if (key === lastTreeKey) return;
+  lastTreeKey = key;
+  const isBreak = timer.mode !== 'focus';
+  stage.innerHTML = treeSVG(isBreak ? 1 : p);
+  stage.classList.toggle('resting', isBreak);
+  $('tree-caption').textContent = isBreak ? t('treeBreak')
+    : timer.status === 'idle' ? t('treeSeed')
+    : pct >= 100 ? t('treeDone') : t('treeGrowing', { pct });
+}
+const getLangKey = () => document.documentElement.lang;
+
+function liveFocusMinutes() {
+  return timer.mode === 'focus' && timer.status !== 'idle' ? elapsedFocusMinutes() : 0;
+}
+const focusMinutes = list => list.filter(s => s.kind === 'focus').reduce((a, s) => a + (Number(s.minutes) || 0), 0);
+const money = n => n.toLocaleString('en-US');
+
+function renderMoney() {
+  if (!$('wallet-total')) return;
+  const live = liveFocusMinutes();
+  const today = todayISO();
+  const todayAmt = (focusMinutes(store.sessions.filter(s => s.dateKey === today)) + live) * DOLLARS_PER_MIN;
+  const total = (focusMinutes(store.sessions) + live) * DOLLARS_PER_MIN;
+  $('wallet-total').textContent = money(total);
+  $('wallet-chip').title = t('walletTitle', { rate: DOLLARS_PER_MIN });
+  $('today-money').textContent = t('moneyToday', { amt: money(todayAmt) });
+}
+
+function renderForest() {
+  const box = $('forest');
+  if (!box) return;
+  const today = todayISO();
+  const n = store.sessions.filter(s => s.dateKey === today && s.kind === 'focus' && (Number(s.xp) || 0) > 0).length;
+  box.innerHTML = n ? `<span class="forest-label">${esc(t('forestToday', { n }))}</span><span class="forest-trees">${'🌳'.repeat(Math.min(n, 12))}${n > 12 ? ` +${n - 12}` : ''}</span>` : '';
 }
 
 function fillTimerSelects() {
-  const subSel = $('timer-subject'), taskSel = $('timer-task'), logSel = $('log-subject');
-  if (!subSel) return;
-  const subOpts = `<option value="">${t('noSubject')}</option>` + store.categories.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-  subSel.innerHTML = subOpts;
-  logSel.innerHTML = subOpts;
-  subSel.value = timer.subjectId || '';
+  const taskSel = $('timer-task');
+  if (!taskSel) return;
   const today = todayISO();
-  const tasks = store.tasks.filter(tk => toISODate(tk.dateKey) === today && (!tk.done || tk.id === timer.taskId));
+  // Study tasks first, then the rest of today's tasks
+  const tasks = store.tasks.filter(tk => toISODate(tk.dateKey) === today && (!tk.done || tk.id === timer.taskId))
+    .sort((a, b) => (b.study ? 1 : 0) - (a.study ? 1 : 0));
   taskSel.innerHTML = `<option value="">${t('noTask')}</option>` + tasks.map(tk => `<option value="${tk.id}">${esc(tk.name)}</option>`).join('');
   taskSel.value = tasks.some(tk => tk.id === timer.taskId) ? timer.taskId : '';
 }
@@ -360,7 +451,6 @@ function renderTimer() {
   $('timer-card').dataset.mode = timer.mode;
   $('timer-start').textContent = timer.status === 'running' ? t('pause') : timer.status === 'paused' ? t('resume') : t('start');
   const locked = timer.status !== 'idle';
-  $('timer-subject').disabled = locked;
   $('timer-task').disabled = locked;
   document.querySelectorAll('.timer-mode').forEach(b => { b.disabled = locked; });
   const inCycle = (timer.cycle || 0) % p.longEvery;
@@ -370,7 +460,10 @@ function renderTimer() {
   const goalMin = p.dailyGoalHours * 60;
   $('today-study-text').textContent = t('todayStudy', { min: todayMin, goal: p.dailyGoalHours });
   $('today-study-bar').style.width = `${goalMin ? Math.min(100, (todayMin / goalMin) * 100) : 0}%`;
+  renderForest();
+  lastTreeKey = '';
   renderTimerTime();
+  renderStudyTasks();
 }
 
 function setupTimerUI() {
@@ -381,11 +474,10 @@ function setupTimerUI() {
     if (timer.status !== 'idle') return;
     timer.mode = b.dataset.mode; persist(); renderTimer();
   }));
-  $('timer-subject').addEventListener('change', e => { timer.subjectId = e.target.value; persist(); });
   $('timer-task').addEventListener('change', e => {
     timer.taskId = e.target.value;
     const tk = store.tasks.find(x => x.id === timer.taskId);
-    if (tk?.categoryId) { timer.subjectId = tk.categoryId; $('timer-subject').value = tk.categoryId; }
+    timer.subjectId = tk?.categoryId || '';
     persist();
   });
   $('timer-pill')?.addEventListener('click', () => document.querySelector('.tab-btn[data-tab="study"]')?.click());
@@ -399,7 +491,7 @@ function setupTimerUI() {
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
     const start = Math.max(Date.now() - min * 60000, midnight.getTime());
     try {
-      await recordSession(min, 'manual', $('log-subject').value, null, start);
+      await recordSession(min, 'manual', '', null, start);
       $('log-minutes').value = '';
       toast(t('loggedMin', { min }), '✍️');
     } catch (e) { toast(t('saveFailed', { msg: e.message }), '⚠️'); }
@@ -417,6 +509,14 @@ function renderStreakCard() {
   const s = computeStreak();
   if ($('streak-num')) $('streak-num').textContent = s.streak;
   if ($('header-streak')) $('header-streak').textContent = `🔥 ${s.streak}`;
+  if ($('streak-chip')) {
+    const { minTasks, minMinutes } = settings.streak;
+    const todayTxt = s.todayCounts ? t('todayCounted')
+      : minTasks && minMinutes ? t('todayNeeds', { tasks: minTasks, min: minMinutes })
+      : minTasks ? t('todayNeedsTasks', { tasks: minTasks }) : t('todayNeedsMin', { min: minMinutes });
+    $('streak-chip').title = `${t('bestStreak', { n: Math.max(s.best, store.profile?.bestStreak || 0) })}\n${todayTxt}`;
+    $('streak-chip').classList.toggle('ok', s.todayCounts);
+  }
   if (!$('streak-best')) return;
   $('streak-best').textContent = t('bestStreak', { n: Math.max(s.best, store.profile?.bestStreak || 0) });
   $('streak-freezes').textContent = t('freezesLeft', { n: s.freezesLeft });
@@ -439,6 +539,8 @@ function renderExams() {
   const showPast = $('show-past-exams')?.checked;
   const exams = store.exams.filter(e => showPast || daysUntil(e.date) >= 0);
   $('exams-empty').classList.toggle('hidden', exams.length > 0);
+  const upcoming = store.exams.filter(e => daysUntil(e.date) >= 0).length;
+  if ($('exams-count')) $('exams-count').textContent = upcoming ? upcoming : '';
   list.innerHTML = '';
   exams.forEach(e => {
     const d = daysUntil(e.date);
@@ -536,6 +638,155 @@ function renderSubjectProgress() {
 }
 
 // ══════════════════════════════════════════════════════
+//  STUDY TASKS
+//  Tasks marked study:true. Picked from My Tasks, or made here
+//  (studyOrigin:true). Shown day by day or for the whole week.
+// ══════════════════════════════════════════════════════
+const RANGE_KEY = 'wq_study_range';
+let studyRange = localStorage.getItem(RANGE_KEY) === 'week' ? 'week' : 'day';
+
+const rangeDays = () => studyRange === 'week' ? weekDays(0) : [todayISO()];
+const fmtDay = (iso, opts) => parseISODate(iso).toLocaleDateString(locale(), opts);
+
+function studyTaskRow(tk, showDay) {
+  const row = document.createElement('div');
+  row.className = `study-task ${tk.done ? 'done' : ''}`;
+  const running = timer.taskId === tk.id && timer.status !== 'idle' && timer.mode === 'focus';
+  row.innerHTML = `
+    <button class="table-check ${tk.done ? 'checked' : ''}" title="${esc(t('complete'))}" aria-label="${esc(t('complete'))}"></button>
+    <div class="study-task-body">
+      <span class="study-task-name">${esc(tk.name)}</span>
+      ${tk.focusMinutes ? `<span class="study-task-meta">🎯 ${Number(tk.focusMinutes)} min</span>` : ''}
+    </div>
+    <div class="study-task-actions">
+      ${!tk.done && toISODate(tk.dateKey) === todayISO() ? `<button class="icon-btn focus-btn ${running ? 'on' : ''}" title="${esc(t('focusOn'))}" aria-label="${esc(t('focusOn'))}">▶</button>` : ''}
+      <button class="icon-btn del-btn" title="${esc(t('remove'))}" aria-label="${esc(t('remove'))}">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+      </button>
+    </div>`;
+  row.querySelector('.table-check').addEventListener('click', () => store.api.toggleTask(tk));
+  row.querySelector('.focus-btn')?.addEventListener('click', () => { startFocusForTask(tk); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  row.querySelector('.del-btn').addEventListener('click', async () => {
+    try {
+      if (tk.studyOrigin) {
+        if (!confirm(t('confirmDeleteStudy'))) return;
+        await store.api.deleteTask(tk.id);
+      } else {
+        if (!confirm(t('confirmRemoveStudy'))) return;
+        await store.api.updateTask(tk.id, { study: false });
+        toast(t('removedFromStudy'), '✓');
+      }
+    } catch (e) { toast(t('saveFailed', { msg: e.message }), '⚠️'); }
+  });
+  return row;
+}
+
+function renderStudyTasks() {
+  const list = $('study-task-list');
+  if (!list) return;
+  document.querySelectorAll('#study-range .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.range === studyRange));
+  const days = rangeDays();
+  $('study-range-label').textContent = studyRange === 'week'
+    ? t('rangeWeek', { from: fmtDay(days[0], { month: 'short', day: 'numeric' }), to: fmtDay(days[6], { month: 'short', day: 'numeric' }) })
+    : t('rangeToday', { date: fmtDay(days[0], { weekday: 'long', month: 'short', day: 'numeric' }) });
+  const tasks = store.tasks.filter(tk => tk.study && days.includes(toISODate(tk.dateKey)))
+    .sort((a, b) => (a.done - b.done) || (a.startTime || '99').localeCompare(b.startTime || '99'));
+  list.innerHTML = '';
+  $('study-tasks-empty').classList.toggle('hidden', tasks.length > 0);
+  if (!tasks.length) return;
+  if (studyRange === 'day') { tasks.forEach(tk => list.appendChild(studyTaskRow(tk, false))); return; }
+  const today = todayISO();
+  days.forEach(iso => {
+    const dayTasks = tasks.filter(tk => toISODate(tk.dateKey) === iso);
+    if (!dayTasks.length) return;
+    const head = document.createElement('div');
+    head.className = `study-day-head ${iso === today ? 'is-today' : ''}`;
+    head.textContent = `${fmtDay(iso, { weekday: 'long' })} ${parseISODate(iso).getDate()}`;
+    list.appendChild(head);
+    dayTasks.forEach(tk => list.appendChild(studyTaskRow(tk, true)));
+  });
+}
+
+function closeAddMenu() {
+  $('study-add-menu').classList.add('hidden');
+  $('study-add-btn').setAttribute('aria-expanded', 'false');
+}
+
+function renderPickList() {
+  const box = $('study-pick-list');
+  const days = rangeDays();
+  const tasks = store.tasks.filter(tk => !tk.study && days.includes(toISODate(tk.dateKey)))
+    .sort((a, b) => toISODate(a.dateKey).localeCompare(toISODate(b.dateKey)) || (a.startTime || '99').localeCompare(b.startTime || '99'));
+  box.innerHTML = tasks.length ? '' : `<p class="wcard-empty">${esc(t('pickNone'))}</p>`;
+  tasks.forEach(tk => {
+    const b = document.createElement('button');
+    b.className = `study-pick-item ${tk.done ? 'done' : ''}`;
+    b.innerHTML = `<span class="study-pick-plus">+</span><span class="study-pick-name">${esc(tk.name)}</span>
+      <span class="study-pick-meta">${studyRange === 'week' ? esc(fmtDay(toISODate(tk.dateKey), { weekday: 'short' })) + ' ' : ''}${tk.startTime ? esc(tk.startTime) : ''}</span>`;
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await store.api.updateTask(tk.id, { study: true });
+        toast(t('addedToStudy'), '📚');
+        renderPickList();
+      } catch (e) { b.disabled = false; toast(t('saveFailed', { msg: e.message }), '⚠️'); }
+    });
+    box.appendChild(b);
+  });
+}
+
+function setupStudyTasksUI() {
+  document.querySelectorAll('#study-range .seg-btn').forEach(b => b.addEventListener('click', () => {
+    studyRange = b.dataset.range;
+    localStorage.setItem(RANGE_KEY, studyRange);
+    renderStudyTasks();
+  }));
+  $('study-add-btn').addEventListener('click', e => {
+    e.stopPropagation();
+    const open = $('study-add-menu').classList.toggle('hidden') === false;
+    $('study-add-btn').setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.add-menu-wrap')) closeAddMenu(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAddMenu(); });
+
+  // From your tasks
+  $('study-add-from').addEventListener('click', () => {
+    closeAddMenu();
+    renderPickList();
+    $('study-pick-modal').classList.remove('hidden');
+  });
+  $('close-study-pick').addEventListener('click', () => $('study-pick-modal').classList.add('hidden'));
+
+  // New task
+  const closeNew = () => $('study-new-modal').classList.add('hidden');
+  $('study-add-new').addEventListener('click', () => {
+    closeAddMenu();
+    $('study-new-name').value = '';
+    $('study-new-date').value = todayISO();
+    $('study-new-error').classList.add('hidden');
+    $('study-new-modal').classList.remove('hidden');
+    $('study-new-name').focus();
+  });
+  $('close-study-new').addEventListener('click', closeNew);
+  $('cancel-study-new').addEventListener('click', closeNew);
+  const save = async () => {
+    const btn = $('save-study-new');
+    if (btn.disabled) return;
+    const name = $('study-new-name').value.trim();
+    if (!name) { $('study-new-error').textContent = t('nameRequired'); $('study-new-error').classList.remove('hidden'); return; }
+    btn.disabled = true;
+    try {
+      await store.api.createTask({ name, dateKey: $('study-new-date').value || todayISO(), study: true, studyOrigin: true });
+      closeNew();
+      toast(t('studyTaskAdded'), '📚');
+    } catch (e) { $('study-new-error').textContent = t('saveFailed', { msg: e.message }); $('study-new-error').classList.remove('hidden'); }
+    finally { btn.disabled = false; }
+  };
+  $('save-study-new').addEventListener('click', save);
+  $('study-new-name').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+}
+
+// ══════════════════════════════════════════════════════
 //  PUBLIC
 // ══════════════════════════════════════════════════════
 export function renderStudyTab() {
@@ -544,6 +795,7 @@ export function renderStudyTab() {
   renderStreakCard();
   renderExams();
   renderSubjectProgress();
+  renderStudyTasks();
 }
 
 let uiReady = false;
@@ -551,6 +803,7 @@ export function initStudyUI() {
   if (!uiReady) {
     setupTimerUI();
     setupExamUI();
+    setupStudyTasksUI();
     uiReady = true;
     const refresh = () => { renderStudyTab(); saveDerived(); };
     on('tasks', refresh);

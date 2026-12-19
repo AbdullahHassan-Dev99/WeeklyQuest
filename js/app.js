@@ -86,9 +86,10 @@ store.api = {
       priority: fields.priority || 'medium', categoryId: fields.categoryId || null, notes: fields.notes || null,
       dateKey, weekKey: getWeekKeyForDate(dateKey), attachments: [], done: false, createdAt: serverTimestamp(),
     };
+    if (fields.study) { payload.study = true; if (fields.studyOrigin) payload.studyOrigin = true; }
     const ref = await addDoc(collection(db, 'users', currentUser.uid, 'tasks'), payload);
     if (!allTasks.some(tk => tk.id === ref.id)) allTasks.push({ id: ref.id, ...payload });
-    renderActiveScheduleView(); renderWeekStrip(); updateDayStats();
+    renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); emit('tasks');
     return ref.id;
   },
   async updateTask(id, patch) {
@@ -97,7 +98,7 @@ store.api = {
     await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', id), p);
     const local = allTasks.find(tk => tk.id === id);
     if (local) Object.assign(local, p);
-    renderActiveScheduleView(); renderWeekStrip(); updateDayStats();
+    renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); emit('tasks');
   },
   toggleTask: task => toggleTask(task),
   deleteTask: id => deleteTask(id, { ask: false }),
@@ -241,6 +242,18 @@ $('login-btn').addEventListener('click', async () => {
   } finally { $('login-btn').textContent = t('login'); }
 });
 $('login-password').addEventListener('keydown', e => { if (e.key === 'Enter') $('login-btn').click(); });
+
+// Show / hide password (eye button inside the field)
+document.querySelectorAll('.pass-toggle').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const input = $(btn.dataset.target);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', t(show ? 'hidePassword' : 'showPassword'));
+    input.focus();
+  });
+});
 
 // While an account is being created the app waits for its profile to be written,
 // so the first screen already has the user's name and settings.
@@ -519,7 +532,7 @@ function renderCategoryManager() {
 }
 
 $('manage-categories-btn').addEventListener('click', openSubjects);
-$('study-subjects-btn').addEventListener('click', openSubjects);
+$('study-subjects-btn')?.addEventListener('click', openSubjects);
 function openSubjects() { renderCategoryManager(); $('category-modal').classList.remove('hidden'); }
 $('close-category-modal').addEventListener('click', () => $('category-modal').classList.add('hidden'));
 $('close-cat-footer').addEventListener('click', () => $('category-modal').classList.add('hidden'));
@@ -643,6 +656,8 @@ function renderActiveScheduleView() {
   const hidden = all.length - filterTasks(all).length;
   $('filter-note').classList.toggle('hidden', hidden <= 0);
   if (hidden > 0) $('filter-note-text').textContent = t('filteredOut', { n: hidden });
+  const anyFilter = Object.values(filterState).some(v => v !== 'all');
+  $('filters-dot').classList.toggle('hidden', !anyFilter);
 }
 
 function clearFilters() {
@@ -693,56 +708,62 @@ function renderTimetableGrid() {
   const dayTasks = getSelectedDayTasks();
   const timed = dayTasks.filter(tk => !!tk.startTime);
   const untimed = dayTasks.filter(tk => !tk.startTime);
-  const { startHour, endHour } = settings.timetable;
-  // Timed tasks outside the configured hours still need to show somewhere
-  const outside = timed.filter(tk => { const h = parseInt(tk.startTime, 10); return h < startHour || h > endHour; });
-  const loose = untimed.concat(outside);
+  // Full day: 24 hours, shown as two halves of 12 (AM / PM)
+  const loose = untimed;
 
   $('untimed-quests-box').classList.toggle('hidden', !loose.length);
   $('untimed-count').textContent = t('questsN', { n: loose.length });
   $('untimed-list').innerHTML = '';
   loose.forEach(task => {
     const card = createTimetableQuestCard(task);
-    if (!task.startTime) {
-      const btn = document.createElement('button');
-      btn.className = 'task-action-btn set-time-btn';
-      btn.title = t('setTime');
-      btn.textContent = '⏰';
-      btn.addEventListener('click', () => { openEditTask(task); $('task-start').focus(); });
-      card.querySelector('.table-actions')?.prepend(btn);
-    } else {
-      card.title = t('outsideHours', { from: formatHourLabel(startHour), to: formatHourLabel(endHour) });
-    }
+    const btn = document.createElement('button');
+    btn.className = 'task-action-btn set-time-btn';
+    btn.title = t('setTime');
+    btn.textContent = '⏰';
+    btn.addEventListener('click', () => { openEditTask(task); $('task-start').focus(); });
+    card.querySelector('.table-actions')?.prepend(btn);
     $('untimed-list').appendChild(card);
   });
 
   const isToday = selectedDateKey === todayISO();
   const now = new Date();
-  for (let h = startHour; h <= endHour; h++) {
-    const hourStr = String(h).padStart(2, '0') + ':00';
-    const row = document.createElement('div');
-    row.className = 'time-row';
-    row.innerHTML = `<div class="time-label">${formatHourLabel(h)}</div>`;
-    if (isToday && now.getHours() === h) {
-      const marker = document.createElement('div');
-      marker.className = 'current-time-marker';
-      marker.style.top = `${(now.getMinutes() / 60) * 100}%`;
-      row.appendChild(marker);
+  const halves = [
+    { key: 'amHalf', from: 0 },
+    { key: 'pmHalf', from: 12 },
+  ];
+  halves.forEach(({ key, from }) => {
+    const half = document.createElement('div');
+    half.className = 'tt-half';
+    if (isToday && now.getHours() >= from && now.getHours() < from + 12) half.classList.add('is-current');
+    half.innerHTML = `<div class="tt-half-head">${escapeHtml(t(key))}</div>`;
+    for (let h = from; h < from + 12; h++) {
+      const hourStr = String(h).padStart(2, '0') + ':00';
+      const row = document.createElement('div');
+      row.className = 'time-row';
+      row.innerHTML = `<div class="time-label">${formatHourLabel(h)}</div>`;
+      if (isToday && now.getHours() === h) {
+        row.classList.add('is-now');
+        const marker = document.createElement('div');
+        marker.className = 'current-time-marker';
+        marker.style.top = `${(now.getMinutes() / 60) * 100}%`;
+        row.appendChild(marker);
+      }
+      const slot = document.createElement('div');
+      slot.className = 'time-slot';
+      const here = timed.filter(tk => parseInt(tk.startTime, 10) === h);
+      here.forEach(task => slot.appendChild(createTimetableQuestCard(task)));
+      // Clicking an empty part of an hour adds a task at that hour (works on phones too)
+      slot.addEventListener('click', e => { if (e.target === slot) openAddTask(selectedDateKey, hourStr); });
+      const addBtn = document.createElement('button');
+      addBtn.className = 'time-slot-add-btn';
+      addBtn.textContent = t('addAt', { time: formatHourLabel(h) });
+      addBtn.addEventListener('click', () => openAddTask(selectedDateKey, hourStr));
+      slot.appendChild(addBtn);
+      row.appendChild(slot);
+      half.appendChild(row);
     }
-    const slot = document.createElement('div');
-    slot.className = 'time-slot';
-    const here = timed.filter(tk => parseInt(tk.startTime, 10) === h);
-    here.forEach(task => slot.appendChild(createTimetableQuestCard(task)));
-    // Clicking an empty part of an hour adds a task at that hour (works on phones too)
-    slot.addEventListener('click', e => { if (e.target === slot) openAddTask(selectedDateKey, hourStr); });
-    const addBtn = document.createElement('button');
-    addBtn.className = 'time-slot-add-btn';
-    addBtn.textContent = t('addAt', { time: hourStr });
-    addBtn.addEventListener('click', () => openAddTask(selectedDateKey, hourStr));
-    slot.appendChild(addBtn);
-    row.appendChild(slot);
-    grid.appendChild(row);
-  }
+    grid.appendChild(half);
+  });
 }
 
 function createTimetableQuestCard(task) {
@@ -867,6 +888,11 @@ function setupScheduleControls() {
   });
   $('category-filter').addEventListener('change', e => { filterState.category = e.target.value; renderActiveScheduleView(); });
   $('clear-filters-btn').addEventListener('click', clearFilters);
+  // Filters stay folded away until asked for, so the page stays calm
+  $('filters-toggle').addEventListener('click', () => {
+    const open = $('schedule-filters').classList.toggle('open');
+    $('filters-toggle').setAttribute('aria-expanded', String(open));
+  });
 }
 
 function changeSelectedDate(delta) {
@@ -1328,6 +1354,7 @@ function renderBadges() {
   const ar = getLang() === 'ar';
   const grid = $('badges-grid');
   grid.innerHTML = '';
+  if ($('badges-count')) $('badges-count').textContent = `${BADGES_DEF.filter(b => b.check(stats)).length}/${BADGES_DEF.length}`;
   BADGES_DEF.forEach(b => {
     const unlocked = b.check(stats);
     const div = document.createElement('div');

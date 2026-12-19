@@ -144,7 +144,7 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     a: L => L === 'ar'
       ? 'المواد بتنظم مهامك ومذاكرتك (كل مادة ليها لون). تضيف مادة من تاب "المذاكرة" ← <b>المواد</b>، أو قولي <i>ضيف مادة كيمياء</i>. ولما تكتب مهمة فيها اسم مادة، بربطها بيها لوحدي.'
       : 'Subjects group your tasks and study (each has a colour). Add one in the Study tab → <b>Subjects</b>, or tell me <i>add subject chemistry</i>. When a task name mentions a subject, I link it for you.',
-    b: L => [{ label: L === 'ar' ? '📚 المواد' : '📚 Subjects', run: () => { goTab('study')(); setTimeout(() => $('study-subjects-btn')?.click(), 60); } }],
+    b: L => [{ label: L === 'ar' ? '📚 المواد' : '📚 Subjects', run: () => { goTab('schedule')(); setTimeout(() => $('manage-categories-btn')?.click(), 60); } }],
   },
   {
     id: 'exams',

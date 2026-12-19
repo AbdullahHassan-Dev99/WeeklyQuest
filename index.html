@@ -38,9 +38,7 @@
     <button id="auth-lang-btn" class="btn btn-outline btn-sm auth-lang-btn" data-i18n="language">العربية</button>
     <div class="auth-card glass">
       <div class="auth-logo">
-        <span class="logo-icon">⚔️</span>
-        <h1 class="logo-text">WeeklyQuest</h1>
-        <p class="logo-sub" data-i18n="tagline">Track. Level Up. Conquer.</p>
+        <h1 class="logo-text" dir="ltr"><span class="logo-weekly">Weekly</span><span class="logo-quest">Quest</span></h1>
       </div>
 
       <div id="login-form" class="auth-form active">
@@ -54,7 +52,13 @@
             <label for="login-password" data-i18n="password">Password</label>
             <button type="button" id="go-forgot" class="link" data-i18n="forgotPassword">Forgot password?</button>
           </div>
-          <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" dir="ltr" />
+          <div class="pass-wrap">
+            <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" dir="ltr" />
+            <button type="button" class="pass-toggle" data-target="login-password" aria-label="Show password" aria-pressed="false">
+              <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
         </div>
         <div id="login-error" class="auth-error hidden"></div>
         <button id="login-btn" class="btn btn-primary btn-full" data-i18n="login">Login</button>
@@ -86,7 +90,13 @@
         </div>
         <div class="input-group">
           <label for="reg-password" data-i18n="password">Password</label>
-          <input type="password" id="reg-password" data-i18n-ph="passPh" placeholder="Min. 6 characters" autocomplete="new-password" dir="ltr" />
+          <div class="pass-wrap">
+            <input type="password" id="reg-password" data-i18n-ph="passPh" placeholder="Min. 6 characters" autocomplete="new-password" dir="ltr" />
+            <button type="button" class="pass-toggle" data-target="reg-password" aria-label="Show password" aria-pressed="false">
+              <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
         </div>
         <div id="reg-error" class="auth-error hidden"></div>
         <button id="register-btn" class="btn btn-primary btn-full" data-i18n="createAccount">Create Account</button>
@@ -100,8 +110,7 @@
 
     <header class="topbar glass">
       <div class="topbar-left">
-        <span class="logo-icon-sm">⚔️</span>
-        <span class="topbar-brand">WeeklyQuest</span>
+        <span class="topbar-brand" dir="ltr"><span class="logo-weekly">Weekly</span><span class="logo-quest">Quest</span></span>
       </div>
       <div class="topbar-center">
         <nav class="tab-nav">
@@ -165,7 +174,7 @@
             <span id="today-stars-display" class="stars-display">☆☆☆☆☆</span>
           </div>
           <div id="day-progress-badge" class="day-progress-badge">0/0</div>
-          <button class="btn btn-primary" id="open-add-task" data-i18n="addTask">+ Add Task</button>
+          <button class="btn btn-primary" id="open-add-task" data-i18n="addTask">+ Add Quest</button>
           <button class="btn btn-outline" id="manage-categories-btn" data-i18n="subjects">📚 Subjects</button>
         </div>
       </div>
@@ -189,7 +198,8 @@
           <button class="view-switch-btn" data-view="timetable"><span>⏰</span> <span data-i18n="viewTimetable">Hourly Timetable</span></button>
           <button class="view-switch-btn" data-view="week"><span>🗓️</span> <span data-i18n="viewWeek">Week</span></button>
         </div>
-        <div class="toolbar-divider"></div>
+        <button class="btn btn-outline btn-sm filters-toggle" id="filters-toggle" aria-expanded="false" aria-controls="schedule-filters"><span data-i18n="filters">Filters</span><span class="filters-dot hidden" id="filters-dot"></span></button>
+        <div class="schedule-filters" id="schedule-filters">
         <div class="filter-group">
           <label class="filter-label" data-i18n="priority">Priority:</label>
           <div class="filter-chips" id="priority-filter">
@@ -211,6 +221,7 @@
             <button class="chip" data-value="pending" data-i18n="pending">Pending</button>
             <button class="chip" data-value="done" data-i18n="done">Done</button>
           </div>
+        </div>
         </div>
       </div>
 
@@ -265,23 +276,27 @@
     <section id="tab-study-panel" class="tab-panel">
       <div class="panel-header">
         <div class="panel-title-group">
-          <h2 class="panel-title" data-i18n="studyZone">📚 Study Zone</h2>
-          <p class="panel-sub" data-i18n="studySub">Focus, exams and subjects in one place.</p>
+          <h2 class="panel-title" data-i18n="studyZone">Study</h2>
+        </div>
+        <div class="study-head-stats">
+          <span class="study-stat" id="streak-chip"><span class="study-stat-icon">🔥</span><strong id="streak-num">0</strong> <span data-i18n="streakDays">day streak</span></span>
+          <span class="study-stat money" id="wallet-chip" title=""><span class="study-stat-icon">$</span><strong id="wallet-total" dir="ltr">0</strong></span>
         </div>
       </div>
 
       <div class="study-layout">
         <div class="timer-card glass" id="timer-card" data-mode="focus">
           <div class="timer-modes">
-            <button class="timer-mode active" data-mode="focus" data-i18n="modeFocus">🎯 Focus</button>
-            <button class="timer-mode" data-mode="short" data-i18n="modeShort">☕ Short break</button>
-            <button class="timer-mode" data-mode="long" data-i18n="modeLong">🌴 Long break</button>
+            <button class="timer-mode active" data-mode="focus" data-i18n="modeFocus">Focus</button>
+            <button class="timer-mode" data-mode="short" data-i18n="modeShort">Short break</button>
+            <button class="timer-mode" data-mode="long" data-i18n="modeLong">Long break</button>
           </div>
+          <div class="tree-stage" id="tree-stage" aria-hidden="true"></div>
+          <div class="tree-caption" id="tree-caption"></div>
           <div class="timer-time" id="timer-time" dir="ltr">25:00</div>
           <div class="timer-track"><div class="timer-progress" id="timer-progress"></div></div>
           <div class="timer-cycle" id="timer-cycle"></div>
-          <div class="form-row timer-selects">
-            <select id="timer-subject" class="select-field" aria-label="Subject"></select>
+          <div class="timer-selects">
             <select id="timer-task" class="select-field" aria-label="Task"></select>
           </div>
           <div class="timer-buttons">
@@ -290,48 +305,53 @@
             <button class="btn btn-outline" id="timer-skip" data-i18n="skip">⏭ Skip</button>
           </div>
           <div class="today-study">
-            <div class="today-study-text" id="today-study-text"></div>
+            <div class="today-study-row">
+              <span class="today-study-text" id="today-study-text"></span>
+              <span class="today-money" id="today-money" dir="ltr"></span>
+            </div>
             <div class="xp-bar-wrap"><div class="xp-bar" id="today-study-bar"></div></div>
+            <div class="forest" id="forest"></div>
           </div>
           <details class="manual-log">
-            <summary data-i18n="logManual">✍️ Log study time manually</summary>
+            <summary data-i18n="logManual">Log study time manually</summary>
             <div class="manual-log-row">
               <input type="number" id="log-minutes" min="1" max="1440" data-i18n-ph="minutesPh" placeholder="Minutes" class="select-field" />
-              <select id="log-subject" class="select-field" aria-label="Subject"></select>
               <button class="btn btn-primary btn-sm" id="log-btn" data-i18n="log">Log</button>
             </div>
           </details>
         </div>
 
-        <div class="streak-card glass">
-          <div class="streak-flame">🔥</div>
-          <div class="streak-num" id="streak-num">0</div>
-          <div class="streak-label" data-i18n="streakDays">day streak</div>
-          <div class="streak-best" id="streak-best"></div>
-          <div class="streak-freezes" id="streak-freezes"></div>
-          <div class="streak-today" id="streak-today"></div>
+        <div class="weekly-card glass study-tasks-card">
+          <div class="wcard-header study-tasks-head">
+            <h3 data-i18n="studyTasks">Study tasks</h3>
+            <div class="seg" id="study-range" role="tablist">
+              <button class="seg-btn active" data-range="day" data-i18n="dayToDay">Day</button>
+              <button class="seg-btn" data-range="week" data-i18n="weeklyRange">Week</button>
+            </div>
+            <div class="add-menu-wrap">
+              <button class="btn btn-primary btn-sm" id="study-add-btn" aria-haspopup="true" aria-expanded="false" data-i18n="addNew">+ New</button>
+              <div class="add-menu glass hidden" id="study-add-menu" role="menu">
+                <button class="add-menu-item" id="study-add-from" role="menuitem"><span>📋</span><span data-i18n="addFromTasks">From your tasks</span></button>
+                <button class="add-menu-item" id="study-add-new" role="menuitem"><span>✏️</span><span data-i18n="addNewTask">New task</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="study-range-label" id="study-range-label"></div>
+          <div class="study-task-list" id="study-task-list"></div>
+          <div class="wcard-empty hidden" id="study-tasks-empty" data-i18n="noStudyTasks">No study tasks yet. Press + New to add one.</div>
         </div>
       </div>
 
-      <div class="study-grid">
-        <div class="weekly-card glass">
-          <div class="wcard-header">
-            <h3 data-i18n="exams">📝 Exams</h3>
-            <label class="set-check small"><input type="checkbox" id="show-past-exams" /> <span data-i18n="showPast">Show past exams</span></label>
-            <button class="btn btn-primary btn-sm" id="add-exam-btn" data-i18n="addExam">+ Add Exam</button>
-          </div>
-          <div class="exam-list" id="exam-list"></div>
-          <div class="wcard-empty" id="exams-empty" data-i18n="noExams">No upcoming exams.</div>
+      <details class="weekly-card glass exams-fold">
+        <summary class="exams-fold-sum"><span data-i18n="exams">Exams</span> <span class="exams-count" id="exams-count"></span></summary>
+        <div class="wcard-header">
+          <label class="set-check small"><input type="checkbox" id="show-past-exams" /> <span data-i18n="showPast">Show past exams</span></label>
+          <button class="btn btn-outline btn-sm" id="add-exam-btn" data-i18n="addExam">+ Add Exam</button>
         </div>
+        <div class="exam-list" id="exam-list"></div>
+        <div class="wcard-empty" id="exams-empty" data-i18n="noExams">No upcoming exams.</div>
+      </details>
 
-        <div class="weekly-card glass">
-          <div class="wcard-header">
-            <h3 data-i18n="subjectsWeek">📚 Subjects this week</h3>
-            <button class="btn btn-outline btn-sm" id="study-subjects-btn" data-i18n="subjects">📚 Subjects</button>
-          </div>
-          <div class="subject-progress" id="subject-progress"></div>
-        </div>
-      </div>
     </section>
 
     <!-- ──── TAB 3: WEEKLY REVIEW ──── -->
@@ -395,10 +415,10 @@
         </div>
       </div>
 
-      <div class="achievements-section">
-        <h3 class="section-heading" data-i18n="badges">🎖️ Achievement Badges</h3>
+      <details class="achievements-section fold glass">
+        <summary class="fold-sum"><span data-i18n="badges">Achievement Badges</span> <span class="fold-count" id="badges-count"></span></summary>
         <div class="badges-grid" id="badges-grid"></div>
-      </div>
+      </details>
 
       <div class="day-breakdown glass">
         <h3 class="section-heading" data-i18n="dayByDay">📅 Day by Day</h3>
@@ -622,6 +642,45 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline" id="close-cat-footer" data-i18n="close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pick an existing task for Study -->
+  <div id="study-pick-modal" class="modal-overlay hidden">
+    <div class="modal glass">
+      <div class="modal-header">
+        <h3 data-i18n="pickTaskTitle">Add from your tasks</h3>
+        <button class="modal-close" id="close-study-pick" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="form-hint" data-i18n="pickTaskHint">Tasks from My Tasks for the days shown. Pick the ones you want to study.</p>
+        <div class="study-pick-list" id="study-pick-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New study task -->
+  <div id="study-new-modal" class="modal-overlay hidden">
+    <div class="modal glass">
+      <div class="modal-header">
+        <h3 data-i18n="addNewTask">New task</h3>
+        <button class="modal-close" id="close-study-new" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="input-group">
+          <label for="study-new-name" data-i18n="taskName">Task Name *</label>
+          <input type="text" id="study-new-name" maxlength="120" />
+        </div>
+        <div class="input-group">
+          <label for="study-new-date" data-i18n="date">Date</label>
+          <input type="date" id="study-new-date" />
+        </div>
+        <div id="study-new-error" class="auth-error hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="cancel-study-new" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="save-study-new" data-i18n="save">Save</button>
       </div>
     </div>
   </div>
