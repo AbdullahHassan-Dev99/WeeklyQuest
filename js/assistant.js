@@ -2176,7 +2176,6 @@ function navCmd(text) {
 
 // ── Themes (all dark; five color sets) ──
 const THEMES = {
-  cosmic: ['🏰 Knight', 'cosmic|knight|نايت|فارس|كوزميك|كوزمك|space'],
   eclipse: ['🌑 Eclipse', 'eclipse|اكليبس|كسوف|احمر|red|blood'],
   swamp: ['🌕 Swamp', 'swamp|سوامب|مستنقع|قمر|moon|زيتي|olive'],
   aurora: ['🌌 Velvet Aurora', 'aurora|velvet|اورورا|فيلفت|بنفسجي|موف|purple|violet'],

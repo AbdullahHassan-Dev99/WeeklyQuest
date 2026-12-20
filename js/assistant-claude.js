@@ -347,9 +347,9 @@ function openTab(tab) {
   else if (tab === 'guide') $('guide-btn')?.click();
   else document.querySelector(`.tab-btn[data-tab="${tab}"]`)?.click();
 }
-const currentTheme = () => document.documentElement.dataset.theme || localStorage.getItem('wq_theme') || 'cosmic';
+const currentTheme = () => document.documentElement.dataset.theme || localStorage.getItem('wq_theme') || 'eclipse';
 const applyTheme = id => document.querySelector(`.theme-option[data-theme="${id}"]`)?.click();
-const THEMES = ['cosmic', 'eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'ember', 'ocean', 'rose', 'matrix'];
+const THEMES = ['eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'ember', 'ocean', 'rose', 'matrix'];
 const PAGES = ['schedule', 'study', 'stats', 'weekly', 'partner', 'settings', 'guide'];
 
 const TOOLS = {

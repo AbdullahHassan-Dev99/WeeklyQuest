@@ -167,11 +167,12 @@ function dayXP(iso) {
 //  THEME
 // ══════════════════════════════════════════════════════
 function applyTheme(theme) {
+  if (!theme || theme === 'cosmic') theme = 'eclipse';   // Knight was removed; Eclipse is the default
   document.documentElement.dataset.theme = theme;
   localStorage.setItem('wq_theme', theme);
   document.querySelectorAll('.theme-option').forEach(opt => opt.classList.toggle('active', opt.dataset.theme === theme));
 }
-applyTheme(localStorage.getItem('wq_theme') || 'cosmic');
+applyTheme(localStorage.getItem('wq_theme') || 'eclipse');
 
 $('theme-toggle-btn').addEventListener('click', e => { e.stopPropagation(); $('theme-dropdown').classList.toggle('hidden'); });
 document.querySelectorAll('.theme-option').forEach(opt => opt.addEventListener('click', () => {
