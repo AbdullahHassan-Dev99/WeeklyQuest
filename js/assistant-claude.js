@@ -329,6 +329,7 @@ function appState() {
     `timer: ${timerText()} · focus ${P.focus} min, short break ${P.shortBreak}, long break ${P.longBreak} every ${P.longEvery} sessions`,
     `studied: today ${minutesOn(today)} min (daily goal ${P.dailyGoalHours} h) · this week ${minutesInDays(week)} min`,
     `subjects: ${subjects.join(' · ') || 'none'}`,
+    `memory (things the user told you to remember, from any chat): ${memList().length ? '\n' + memList().map((m, i) => `m${i + 1} ${clip(m.text, 300)} (saved ${m.at || '?'})`).join('\n') : 'empty'}`,
     `saved commands: ${skillsList().length ? '\n' + skillsList().map((k, i) => `k${i + 1} "${clip(k.name, 60)}" · when the user says: ${k.triggers.map(t => `"${clip(t, 60)}"`).join(' / ')} · do: ${clip(k.steps, 1200)}`).join('\n') : 'none'}`,
     `upcoming exams: ${exams.length ? '\n' + exams.join('\n') : 'none'}`,
     `tasks (pending ones from the last 14 days, and all from today to ${end}):`,
@@ -350,6 +351,13 @@ async function saveSkills(list) {
   const next = JSON.parse(JSON.stringify(settings));
   next.assistant.skills = list;
   await saveSettings(next);        // an empty list falls back to the default, which is empty too
+}
+// Memory: facts the user asked the assistant to remember, kept in settings (synced to every device, every chat)
+const memList = () => (Array.isArray(settings.assistant?.memory) ? settings.assistant.memory : []).filter(m => m && m.text);
+async function saveMem(list) {
+  const next = JSON.parse(JSON.stringify(settings));
+  next.assistant.memory = list;
+  await saveSettings(next);
 }
 // Used by the "/" menu in the chat box
 export const getSkills = () => skillsList();
@@ -729,6 +737,32 @@ const TOOLS = {
     } else throw new ToolError('action must be save or delete');
     await saveSkills(list);
     undo.push(() => saveSkills(before));
+    return msg;
+  },
+
+  async remember(a, undo) {
+    const list = memList();
+    const before = JSON.parse(JSON.stringify(list));
+    const idx = a.memory_id ? Number(String(a.memory_id).replace(/\D/g, '')) - 1 : -1;
+    let msg;
+    if (a.action === 'forget') {
+      let i = idx >= 0 && idx < list.length ? idx : list.findIndex(m => nrm(m.text).includes(nrm(a.text || '')) && a.text);
+      if (i < 0) throw new ToolError('Nothing like that is in memory.');
+      msg = `Forgot: ${list[i].text}`;
+      list.splice(i, 1);
+    } else if (a.action === 'save') {
+      const text = String(a.text || '').trim().slice(0, 300);
+      if (!text) throw new ToolError('save needs text');
+      const item = { text, at: new Date().toLocaleDateString('en-CA') };
+      if (idx >= 0 && idx < list.length) { list[idx] = item; msg = `Updated memory: ${text}`; }
+      else {
+        if (list.some(m => nrm(m.text) === nrm(text))) return 'Already in memory.';
+        if (list.length >= 80) list.shift();          // keep the newest 80
+        list.push(item); msg = `Remembered: ${text}`;
+      }
+    } else throw new ToolError('action must be save or forget');
+    await saveMem(list);
+    undo.push(() => saveMem(before));
     return msg;
   },
 

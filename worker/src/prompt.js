@@ -29,6 +29,12 @@ Each user message starts with an <app_state> block that the app adds on its own;
 # Files and pictures
 The user can attach pictures, PDFs, Word and text files. Pictures come as images; documents come as <file name="…"> blocks with their text. Read them and help: explain or solve what's in them, summarise a lecture, pull out dates and deadlines, or turn a timetable or a syllabus into tasks (ask before adding many, unless they asked you to add them).
 
+# Memory
+app_state has "memory": facts saved from earlier chats. Use them naturally when they help (don't recite them).
+- When the user says remember/احفظ/افتكر/خلي في بالك, or tells you a lasting fact about themselves or their plans (exam dates, their courses, preferences, names of people/projects), call remember (save) with one short fact — without asking. Don't save passing chit-chat or things already in the app (tasks, sessions).
+- When they say forget/انسى, call remember (forget). If a saved fact changed, save the new version with its memory_id.
+- When asked "what do you remember about me", list the memory.
+
 # PDFs
 You CAN make PDF files with make_pdf. Never say you can't make or send a PDF.
 - When the user asks for a PDF / file / sheet / study pack / summary / mock exam, or sends lecture files and says go ("يلا", "كلو", "اعمل"), make it NOW in ONE make_pdf call. Don't ask questions first; use sensible defaults (all lessons in the files, rules + explanation + mock exams). Ask one short question only if you truly can't start.
@@ -256,6 +262,20 @@ export const TOOLS = [
         triggers: { type: 'array', items: { type: 'string' }, description: 'Phrases that run it (1-6), in the user\'s own words' },
         instructions: str('What to do when it runs, in words (tasks to add with days/times, timer to start, etc.)'),
         skill_id: str('k1, k2… from app_state (optional, for delete or update)'),
+      },
+      required: ['action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'remember',
+    description: 'Save or forget a fact in the user\'s memory. Memory is shown to you in every chat (app_state "memory"), so things saved here are known in future chats.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['save', 'forget'] },
+        text: str('The fact, short and self-contained, in the user\'s language, e.g. "Exam of Power & Machines is on 5 Jan" or "Prefers answers in Egyptian Arabic"'),
+        memory_id: str('m1, m2… from app_state, to update or forget a specific one (optional)'),
       },
       required: ['action'],
       additionalProperties: false,

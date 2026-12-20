@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS = {
   partner: { shareStatus: true, allowNudges: true, nudgeCooldownMin: 30 },
   stats: { heatmapWeeks: 26 },
   attachments: { maxFileMB: 15 },
-  assistant: { enabled: true, askMissing: true, planSessionMin: 60, planStartHour: 18, claude: true, claudeUrl: '', aiV: 0, skills: [] },
+  assistant: { enabled: true, askMissing: true, planSessionMin: 60, planStartHour: 18, claude: true, claudeUrl: '', aiV: 0, skills: [], memory: [] },
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
