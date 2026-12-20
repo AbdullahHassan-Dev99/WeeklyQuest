@@ -1819,3 +1819,16 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
 .adm-kick { background: rgba(248,113,113,0.12); color: var(--neon-red); border: 1px solid rgba(248,113,113,0.35); }
 .adm-kick:hover { background: rgba(248,113,113,0.2); }
 @media (max-width: 680px) { .admin-search { width: 100%; } }
+
+/* Red "now" line: hover it to see the current time */
+.current-time-marker { pointer-events: auto; cursor: default; }
+.current-time-marker::after { content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 14px; }
+.now-tip {
+  position: absolute; top: -30px; inset-inline-start: 70px; z-index: 11;
+  padding: 3px 9px; border-radius: 6px; white-space: nowrap;
+  background: var(--neon-red); color: #fff; font-size: 0.75rem; font-weight: 700;
+  font-family: 'JetBrains Mono', monospace; direction: ltr;
+  opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s; pointer-events: none;
+}
+.current-time-marker:hover .now-tip { opacity: 1; transform: none; }
+@media (hover: none) { .now-tip { opacity: 1; transform: none; } }

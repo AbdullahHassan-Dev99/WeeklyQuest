@@ -759,6 +759,14 @@ function renderTimetableGrid() {
         const marker = document.createElement('div');
         marker.className = 'current-time-marker';
         marker.style.top = `${(now.getMinutes() / 60) * 100}%`;
+        // Hover the red line to see the exact time now
+        const tip = document.createElement('span');
+        tip.className = 'now-tip';
+        const nowText = () => new Date().toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+        tip.textContent = nowText();
+        marker.appendChild(tip);
+        marker.addEventListener('mouseenter', () => { tip.textContent = nowText(); });
+        marker.title = t('nowIs', { time: nowText() });
         row.appendChild(marker);
       }
       const slot = document.createElement('div');
