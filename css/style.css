@@ -2338,3 +2338,33 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 /* Arabic text: Cairo first, normal word gaps (the pixel font's spaces are very wide) */
 :dir(rtl), html[dir="rtl"] body { letter-spacing: 0 !important; word-spacing: normal !important; }
 .ai-bubble:dir(rtl), .ai-bubble:dir(rtl) * , html[dir="rtl"] .ai-bubble { font-family: 'Cairo', 'Monocraft', sans-serif !important; line-height: 1.7; }
+
+/* ── Black & white theme ── */
+html[data-theme="mono"] {
+  --bg-base:      #000000;
+  --bg-surface:   #0b0b0b;
+  --bg-elevated:  #1c1c1c;
+  --glass-bg:     #0b0b0b;
+  --glass-border: #5a5a5a;
+  --accent:       #2e2e2e;
+  --accent-light: #ffffff;
+  --accent-glow:  transparent;
+  --neon-cyan:    #ffffff;
+  --neon-pink:    #ffffff;
+  --neon-gold:    #ffffff;
+  --neon-green:   #ffffff;
+  --neon-red:     #ffffff;
+  --neon-orange:  #ffffff;
+  --logo-grad:    none;
+  --btn-grad:     #2e2e2e;
+  --text-primary:   #ffffff;
+  --text-secondary: #c4c4c4;
+  --text-muted:     #8a8a8a;
+  --px-ink:       #6a6a6a;
+  --prio-critical: #ffffff;
+  --prio-high:     #cfcfcf;
+  --prio-medium:   #9a9a9a;
+  --prio-low:      #6a6a6a;
+  filter: grayscale(1);          /* emojis, pictures and any leftover colors turn grey too */
+}
+html[data-theme="mono"] .btn-primary, html[data-theme="mono"] .ai-me .ai-bubble { border: 2px solid #fff !important; }

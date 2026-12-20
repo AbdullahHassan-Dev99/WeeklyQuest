@@ -431,7 +431,7 @@ function openTab(tab) {
 }
 const currentTheme = () => document.documentElement.dataset.theme || localStorage.getItem('wq_theme') || 'eclipse';
 const applyTheme = id => document.querySelector(`.theme-option[data-theme="${id}"]`)?.click();
-const THEMES = ['eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'apothecary', 'cyberpunk', 'ember', 'ocean', 'rose', 'matrix'];
+const THEMES = ['eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'apothecary', 'cyberpunk', 'mono', 'ember', 'ocean', 'rose', 'matrix'];
 const PAGES = ['schedule', 'study', 'stats', 'weekly', 'partner', 'settings', 'guide'];
 
 const TOOLS = {

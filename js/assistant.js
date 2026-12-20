@@ -2206,6 +2206,7 @@ const THEMES = {
   academia: ['📜 Dark Academia', 'academia|اكاديميا|اكاديمي|نبيتي|burgundy'],
   abyss: ['🌊 Abyss', 'abyss|ابيس|اعماق|عروسة البحر|mermaid|deep\\ssea'],
   apothecary: ['🧪 Apothecary', 'apothecary|ابوثيكاري|ساحرة|سحر|witch|potion'],
+  mono: ['⚫ Black & White', 'mono|black\\s?(and|&)\\s?white|b&w|ابيض\\s?و\\s?اسود|أبيض\\s?و\\s?أسود|ابيض\\s?واسود'],
   cyberpunk: ['🤖 Cyberpunk', 'cyberpunk|cyber|سايبر\\s?بانك|سايبر|neon|نيون'],
   ember: ['🔥 Ember', 'ember|امبر|برتقالي|اورانج|نار|orange|fire'],
   ocean: ['🌊 Ocean', 'ocean|اوشن|محيط|ازرق|لبني|بحري|blue|sea|teal'],
