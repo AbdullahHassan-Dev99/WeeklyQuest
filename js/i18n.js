@@ -25,7 +25,7 @@ const DICT = {
 
     // Tabs / header
     tabSchedule: 'My Tasks', tabStudy: 'Study', tabWeekly: 'My Week', tabStats: 'My Stats', tabPartner: 'Study Buddy',
-    settings: 'Settings', logout: 'Logout', language: 'العربية', enableNotifs: 'Enable notifications',
+    settings: 'Settings', logout: 'Logout', language: 'العربية', enableNotifs: 'Enable notifications', installApp: 'Install app',
     notifsOn: 'Notifications enabled', notifsBlocked: 'Notifications are blocked in your browser settings.',
     notifsUnsupported: 'This browser does not support notifications.', chooseTheme: '🎨 Choose Theme',
     streakTitle: 'Day streak',
@@ -225,7 +225,7 @@ const DICT = {
     somethingWrong: 'حصلت مشكلة. جرّب تاني.',
 
     tabSchedule: 'مهامي', tabStudy: 'المذاكرة', tabWeekly: 'ملخص الأسبوع', tabStats: 'إحصائياتي', tabPartner: 'صاحبي',
-    settings: 'الإعدادات', logout: 'خروج', language: 'English', enableNotifs: 'تفعيل الإشعارات',
+    settings: 'الإعدادات', logout: 'خروج', language: 'English', enableNotifs: 'تفعيل الإشعارات', installApp: 'نزّل الموقع كبرنامج',
     notifsOn: 'الإشعارات اتفعّلت', notifsBlocked: 'الإشعارات مقفولة من إعدادات المتصفح.',
     notifsUnsupported: 'المتصفح ده مش بيدعم الإشعارات.', chooseTheme: '🎨 اختار الثيم',
     streakTitle: 'أيام ورا بعض',

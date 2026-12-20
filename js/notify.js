@@ -105,3 +105,19 @@ export function startReminderLoop() {
   loop = setInterval(checkReminders, 30000);
 }
 export function stopReminderLoop() { clearInterval(loop); }
+
+// ── "Install app": Chrome / Edge offer to install the site as a laptop/phone app ──
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installEvt = e;
+  document.getElementById('install-btn')?.classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => { installEvt = null; document.getElementById('install-btn')?.classList.add('hidden'); });
+document.addEventListener('click', async e => {
+  if (!e.target.closest?.('#install-btn') || !installEvt) return;
+  const ev = installEvt; installEvt = null;
+  document.getElementById('install-btn')?.classList.add('hidden');
+  ev.prompt();
+  try { await ev.userChoice; } catch (x) {}
+});
