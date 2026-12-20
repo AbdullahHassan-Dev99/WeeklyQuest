@@ -529,18 +529,8 @@ function renderCategoryManager() {
     item.innerHTML = `
       <span class="cat-dot" style="background:${c.color || '#7c3aed'}"></span>
       <span class="cat-name">${escapeHtml(c.name)}</span>
-      <input type="number" class="cat-target" min="0" max="168" step="0.5" value="${c.weeklyTarget ?? ''}" title="${t('targetHrs')}" placeholder="h" />
       <button class="cat-del-btn" title="${t('del')}">🗑️</button>`;
     item.querySelector('.cat-del-btn').addEventListener('click', () => deleteCategory(c.id));
-    item.querySelector('.cat-target').addEventListener('change', async e => {
-      const v = e.target.value === '' ? 0 : Math.max(0, Math.min(168, Number(e.target.value) || 0));
-      e.target.value = v || '';
-      try { await updateDoc(doc(db, 'users', currentUser.uid, 'categories', c.id), { weeklyTarget: v }); }
-      catch (err) { showToast(t('saveFailed', { msg: err.message }), '⚠️'); return; }
-      c.weeklyTarget = v;
-      emit('categories');
-      showToast(t('targetSaved'), '🎯');
-    });
     list.appendChild(item);
   });
 }
@@ -555,7 +545,7 @@ let addingSubject = false;
 $('add-category-btn').addEventListener('click', async () => {
   const name = $('new-category-input').value.trim();
   const color = $('new-category-color').value;
-  const weeklyTarget = Math.max(0, Math.min(168, Number($('new-category-target').value) || 0));
+  const weeklyTarget = 0;
   if (!name) { $('new-category-input').focus(); return; }
   if (addingSubject) return;
   if (categories.some(c => (c.name || '').trim().toLowerCase() === name.toLowerCase())) {
