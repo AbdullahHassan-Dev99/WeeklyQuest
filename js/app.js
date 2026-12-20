@@ -555,7 +555,7 @@ $('add-category-btn').addEventListener('click', async () => {
   try {
     const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color, weeklyTarget });
     categories.push({ id: ref.id, name, color, weeklyTarget });
-    $('new-category-input').value = ''; $('new-category-target').value = '';
+    $('new-category-input').value = '';
     renderCategorySelects(); renderCategoryManager();
     emit('categories');
     showToast(t('subjectAdded'), '📚');
@@ -564,7 +564,7 @@ $('add-category-btn').addEventListener('click', async () => {
     showToast(t('saveFailed', { msg: err.message }), '⚠️');
   } finally { addingSubject = false; }
 });
-['new-category-input', 'new-category-target'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('add-category-btn').click(); }));
+['new-category-input'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('add-category-btn').click(); }));
 
 async function deleteCategory(id) {
   if (!confirm(t('confirmDeleteSubject'))) return;

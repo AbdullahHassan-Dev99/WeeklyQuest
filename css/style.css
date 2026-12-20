@@ -2289,3 +2289,10 @@ html[data-theme="cyberpunk"] {
 /* Minecraft font: bolder logo */
 .topbar-brand, .topbar-brand *, .logo-text, .logo-text * { font-family: var(--pixel-font) !important; font-weight: 700 !important; }
 .topbar-brand { font-size: 1.1rem !important; }
+
+/* Monocraft is wide: inputs inside rows must be allowed to shrink (else the modal overflows and gets cut) */
+input, select, textarea { min-width: 0; max-width: 100%; }
+.category-add-row { display: flex; gap: 8px; align-items: center; }
+.category-add-row #new-category-input { flex: 1 1 auto; width: auto; }
+.category-add-row .color-picker { flex: 0 0 42px; width: 42px; height: 38px; padding: 2px; }
+.modal { max-width: calc(100vw - 24px); }
