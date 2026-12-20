@@ -1,3 +1,7 @@
+/* Monocraft — Minecraft-style pixel font (OFL, fonts/monocraft/OFL.txt) */
+@font-face { font-family: 'Monocraft'; font-weight: 400; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Monocraft'; font-weight: 600; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Monocraft'; font-weight: 700; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-700-normal.woff2') format('woff2'); }
 /* ══════════════════════════════════════════
    WeeklyQuest — Global Styles
    Multi-theme support + Glassmorphism
@@ -1848,8 +1852,8 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
   --px-ink:    #0b0c14;
   --px-shadow: 4px 4px 0 var(--px-ink);
   --px-shadow-sm: 3px 3px 0 var(--px-ink);
-  --pixel-font: 'Press Start 2P', 'Cairo', monospace;
-  --body-font:  'Outfit', 'Cairo', system-ui, sans-serif;   /* clear text; the pixel font is only for the logo and big titles */
+  --pixel-font: 'Monocraft', 'Cairo', monospace;
+  --body-font:  'Monocraft', 'Cairo', system-ui, sans-serif;   /* Minecraft-style pixel text; Arabic falls back to Cairo */
   --glass-blur: 0px;
   --prio-critical: #e05068;
   --prio-high:     #ef7d57;
@@ -1866,7 +1870,7 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
 
 body {
   font-family: var(--body-font);
-  font-size: 16px;
+  font-size: 15px;
   background-color: var(--bg-base);
   /* faint pixel grid */
   background-image:
@@ -1880,7 +1884,7 @@ body {
 .panel-title, .logo-text, .topbar-brand, .timer-time {
   font-family: var(--pixel-font) !important;
   letter-spacing: 0 !important;
-  font-weight: 400 !important;
+  font-weight: 700 !important;
 }
 .panel-title { font-size: 1.25rem; line-height: 1.5; }
 .form-title, .section-heading, .wcard-header h3, .fold > summary, .exams-fold > summary, .modal-header h3,
@@ -2281,3 +2285,7 @@ html[data-theme="cyberpunk"] {
 /* ── Assistant: Send turns into Stop while answering ── */
 #ai-send.is-stop { background: #3a3a3a !important; color: #fff !important; }
 #ai-send.is-stop:hover { background: #222 !important; }
+
+/* Minecraft font: bolder logo */
+.topbar-brand, .topbar-brand *, .logo-text, .logo-text * { font-family: var(--pixel-font) !important; font-weight: 700 !important; }
+.topbar-brand { font-size: 1.1rem !important; }
