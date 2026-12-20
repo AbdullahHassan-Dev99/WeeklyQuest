@@ -2029,3 +2029,31 @@ html[data-theme="cosmic"], html:not([data-theme]) {
   --prio-medium:   #e6b450;
   --prio-low:      #8fb35a;
 }
+
+/* ─── THEME: Eclipse — black sky, blood-red clouds, pale-gold ring, blue stars ─── */
+html[data-theme="eclipse"] {
+  --bg-base:      #0a0709;
+  --bg-surface:   #1a0d10;
+  --bg-elevated:  #341e21;
+  --glass-bg:     #1a0d10;
+  --glass-border: #010002;
+  --accent:       #b3171c;
+  --accent-light: #e04448;
+  --accent-glow:  transparent;
+  --neon-cyan:    #9fb8ff;
+  --neon-pink:    #e04448;
+  --neon-gold:    #e9d6a2;
+  --neon-green:   #c9b27a;
+  --neon-red:     #e04448;
+  --neon-orange:  #c56a4a;
+  --logo-grad:    none;
+  --btn-grad:     #b3171c;
+  --text-primary:   #f1e8dc;
+  --text-secondary: #c2ab9a;
+  --text-muted:     #927662;
+  --px-ink:       #010002;
+  --prio-critical: #e04448;
+  --prio-high:     #c56a4a;
+  --prio-medium:   #e9d6a2;
+  --prio-low:      #9fb8ff;
+}

@@ -349,7 +349,7 @@ function openTab(tab) {
 }
 const currentTheme = () => document.documentElement.dataset.theme || localStorage.getItem('wq_theme') || 'cosmic';
 const applyTheme = id => document.querySelector(`.theme-option[data-theme="${id}"]`)?.click();
-const THEMES = ['cosmic', 'ember', 'ocean', 'rose', 'matrix'];
+const THEMES = ['cosmic', 'eclipse', 'ember', 'ocean', 'rose', 'matrix'];
 const PAGES = ['schedule', 'study', 'stats', 'weekly', 'partner', 'settings', 'guide'];
 
 const TOOLS = {

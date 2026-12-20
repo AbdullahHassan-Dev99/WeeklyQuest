@@ -2176,7 +2176,8 @@ function navCmd(text) {
 
 // ── Themes (all dark; five color sets) ──
 const THEMES = {
-  cosmic: ['🌌 Cosmic', 'cosmic|كوزميك|كوزمك|بنفسجي|موف|purple|violet|space'],
+  cosmic: ['🏰 Knight', 'cosmic|knight|نايت|فارس|كوزميك|كوزمك|space'],
+  eclipse: ['🌑 Eclipse', 'eclipse|اكليبس|كسوف|احمر|red|blood'],
   ember: ['🔥 Ember', 'ember|امبر|برتقالي|اورانج|نار|orange|fire'],
   ocean: ['🌊 Ocean', 'ocean|اوشن|محيط|ازرق|لبني|بحري|blue|sea|teal'],
   rose: ['🌹 Rose Gold', 'rose(?:\\sgold)?|روز(?:\\sجولد)?|وردي|بينك|pink'],
