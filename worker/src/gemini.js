@@ -9,7 +9,7 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/compl
 // Tried in order if a model id is not available to the key
 // Fastest first: Flash-Lite answers in a couple of seconds; the bigger Flash models are the backup
 const DEFAULT_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
-const FIRST_MS = 15_000;        // no first word from a model by then → it's stuck/overloaded, try the next one
+const FIRST_MS = 25_000;        // no first word from a model by then → it's stuck/overloaded, try the next one
 const ATTEMPT_MS = 120_000;     // once it's writing, let it finish (long PDFs take a while)
 const TOTAL_MS = 140_000;       // the site waits 150s
 
@@ -139,9 +139,12 @@ async function readStream(r, onFirst) {
   return { choices: [{ message: { content: text, tool_calls: calls.filter(Boolean) }, finish_reason: finish }], usage };
 }
 
-export async function askGemini(env, messages) {
-  const models = [env.GEMINI_MODEL, ...DEFAULT_MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
-  const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: 24000, reasoning_effort: env.GEMINI_EFFORT || 'low', stream: true, stream_options: { include_usage: true } };
+// Big jobs (files, PDFs, study packs) need a stronger model; Flash-Lite writes thin documents
+const DEEP_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
+
+export async function askGemini(env, messages, { deep = false } = {}) {
+  const models = (deep ? DEEP_MODELS : [env.GEMINI_MODEL, ...DEFAULT_MODELS]).filter((m, i, a) => m && a.indexOf(m) === i);
+  const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: deep ? 32000 : 16000, reasoning_effort: deep ? 'medium' : (env.GEMINI_EFFORT || 'low'), stream: true, stream_options: { include_usage: true } };
   let last;
   const started = Date.now();
   // Two passes over the models: a model that was busy (503/429) a moment ago often answers on the second try.

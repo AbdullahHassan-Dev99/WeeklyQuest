@@ -139,6 +139,10 @@ export async function claudeTurn(text, ui, files = []) {
   const undo = [];
   let ran = 0;
   made = [];
+  // Big job → the worker uses a stronger model. Follow-ups like "يلا" / "كلو" keep it on while files are in this chat.
+  const bigWords = /pdf|بي ?دي ?اف|ملف|ملخص|شيت|study ?pack|summary|sheet|mock|exam|امتحان|quiz|rules|قواعد|شرح|explain|lecture|محاضر/i;
+  const hasFiles = convo.some(m => Array.isArray(m.content) && m.content.some(b => (b.type === 'text' && /^(<file |\[an image the user sent)/.test(b.text || '')) || b.type === 'image'));
+  deep = files.length > 0 || bigWords.test(text) || (hasFiles && text.length < 40);
   const stopTyping = ui.typing();
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -206,6 +210,7 @@ class ClaudeError extends Error {
   constructor(kind, message, extra = {}) { super(message); this.kind = kind; Object.assign(this, extra); }
 }
 
+let deep = false;                    // this turn is a big job (files / PDF / study material)
 async function callWorker(messages, retried = false) {
   const url = workerUrl();
   const user = auth.currentUser;
@@ -219,7 +224,7 @@ async function callWorker(messages, retried = false) {
     r = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, deep }),
       signal: ctrl.signal,
     });
   } catch (e) {

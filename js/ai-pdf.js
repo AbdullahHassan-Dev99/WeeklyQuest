@@ -69,7 +69,7 @@ function render(src) {
 }
 
 const STYLE = `
-.pdf-doc { width: 760px; padding: 0 4px; color: #111; background: #fff; font: 600 14px/1.55 "Segoe UI", Tahoma, Arial, sans-serif; }
+.pdf-doc { width: 100%; max-width: 100%; padding: 0; overflow-wrap: anywhere; color: #111; background: #fff; font: 600 14px/1.55 "Segoe UI", Tahoma, Arial, sans-serif; }
 .pdf-doc[dir="rtl"] { font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", Arial, sans-serif; }
 .pdf-doc * { box-sizing: border-box; }
 .pdf-doc h1 { font-size: 26px; color: #1F3A5F; margin: 0 0 4px; }
@@ -87,7 +87,9 @@ const STYLE = `
 .pdf-doc hr { border: 0; border-top: 1px solid #bbb; margin: 12px 0; }
 .pdf-doc .katex { font-size: 1.12em; }
 .pdf-doc .katex-display { margin: 8px 0; overflow: hidden; }
-.pdf-box { border: 1.5px solid; border-radius: 4px; margin: 10px 0; page-break-inside: avoid; overflow: hidden; }
+.pdf-box { border: 1.5px solid; border-radius: 4px; margin: 10px 0; overflow: hidden; }
+.pdf-doc img, .pdf-doc table { max-width: 100%; }
+.pdf-doc .katex-display > .katex { white-space: normal; }
 .pdf-box-t { padding: 4px 10px; color: #fff; font-weight: 700; }
 .pdf-box-b { padding: 6px 12px; }
 .pdf-formula { border-color: #1F3A5F; background: #F2F5FA; } .pdf-formula .pdf-box-t { background: #1F3A5F; }
@@ -104,7 +106,7 @@ export async function makePdf({ title = 'Document', filename, content = '', dir 
   }
   const rtl = dir ? dir === 'rtl' : (content.match(/[؀-ۿ]/g) || []).length > (content.match(/[a-z]/gi) || []).length;
   const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:-10000px;top:0;z-index:-1;background:#fff;';
+  host.style.cssText = 'position:fixed;left:0;top:0;width:700px;z-index:-50;background:#fff;pointer-events:none;';   // 700px ≈ A4 width inside the margins
   const doc = document.createElement('div');
   doc.className = 'pdf-doc'; doc.dir = rtl ? 'rtl' : 'ltr';
   const date = new Date().toLocaleDateString(rtl ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -113,14 +115,28 @@ export async function makePdf({ title = 'Document', filename, content = '', dir 
   host.appendChild(doc); document.body.appendChild(host);
   try {
     try { await document.fonts.ready; } catch (e) {}
+    // Keep short boxes whole on one page; a box taller than a page is allowed to split (else it gets cut off)
+    doc.querySelectorAll('.pdf-box, table').forEach(b => { if (b.offsetHeight < 760) b.classList.add('pdf-keep'); });
+    // A heading stays on the same page as what follows it (no heading alone at the bottom of a page);
+    // a question box stays with its answer when both fit
+    doc.querySelectorAll('h1, h2, h3, .pdf-question').forEach(h => {
+      const next = h.nextElementSibling;
+      if (!next || next.classList.contains('html2pdf__page-break') || h.parentElement !== doc) return;
+      const g = document.createElement('div');
+      h.before(g); g.append(h, next);
+      if (g.offsetHeight < 760) g.classList.add('pdf-keep');
+      else {                                    // too tall together: at least keep the heading with the first part
+        g.replaceWith(h, next);
+      }
+    });
     const name = (String(filename || title).replace(/\.pdf$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim().replace(/\s+/g, '_').slice(0, 80) || 'document') + '.pdf';
     const worker = window.html2pdf().set({
       margin: [12, 12, 14, 12],
       filename: name,
       image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0 },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-box', 'tr', '.katex-display', 'h2', 'h3'] },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-keep', 'tr', 'li', 'p', '.katex-display', 'h1', 'h2', 'h3'] },
     }).from(doc).toPdf();
     const pdf = await worker.get('pdf');
     const pages = pdf.internal.getNumberOfPages();

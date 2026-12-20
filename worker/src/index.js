@@ -55,7 +55,7 @@ export default {
 
       // ── Free provider: Google Gemini ──
       if (provider === 'gemini') {
-        const g = await askGemini(env, messages);
+        const g = await askGemini(env, messages, { deep: body.deep === true });
         return reply({
           content: g.content, stop_reason: g.stop_reason, stop_details: null, model: g.model,
           usage: { input: g.usage.prompt_tokens ?? 0, output: g.usage.completion_tokens ?? 0, cache_read: 0, cache_write: 0 },
