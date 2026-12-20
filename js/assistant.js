@@ -11,7 +11,8 @@ import { getLang } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
-import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped } from './assistant-claude.js';
+import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped, getChatState, setChatState } from './assistant-claude.js';
+import { loadChats, saveChat, deleteChat, snapshotHtml, canListen, canSpeak, listen, stopListening, isListening, speak, stopSpeaking } from './ai-extras.js';
 import { readAttachment, FileError, ACCEPT as FILE_ACCEPT, MAX_FILES, MAX_FILE_MB } from './ai-files.js';
 import { funInit, funRoute, gameTurn, endGame, gamesMenu, notUnderstood, teachRoute, aliasOf, loadReminders, stopReminders, remindIn, randomFact } from './assistant-fun.js';
 
@@ -23,6 +24,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // ══════════════════════════════════════════════════════
 const TX = {
   en: {
+    hist: 'History', histTitle: '🕘 Chat history', histEmpty: 'No saved chats yet.', histNew: '➕ New chat', histBack: '← Back', histDel: 'Delete', histDelAsk: 'Delete this chat?', histNote: 'Chats are kept on this device.', newChat: 'New chat',
+    mic: 'Speak (tap again to stop)', micLang: 'Voice language: tap to switch Arabic / English', micNo: 'Voice typing doesn\'t work in this browser. Use Chrome or Edge.', micDenied: 'Allow the microphone for this site (the 🔒 icon next to the address) and try again.', micErr: 'Couldn\'t hear you ({e}). Try again.', speakBtn: 'Read aloud', listening: 'Listening… speak now',
     aiStop: 'Stop', aiBusy: '⏳ The AI is busy right now. I tried 3 times. Tap “Try again” in a bit (your files are kept).', aiFailed: '⚠️ The AI couldn\'t answer this time. Tap “Try again”.', aiRetry: '🔁 Try again',
     slashCreate: 'Create skill', slashCreateSub: 'Save a command the assistant will remember', slashNone: 'No skill called that. Pick “Create skill” to make one.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ Edit skill', skIntro: 'A <b>skill</b> is a saved command. Give it a name, the words you\'ll say, and what the assistant should do. Later just type <b>/</b> and pick it, or say its words.',
@@ -109,6 +112,8 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
     whoAmI: 'I\'m the WeeklyQuest assistant 🤖. I work inside this site only: I add and change your tasks, subjects and exams, run the timer, log study time and make study plans. Type <b>help</b> to see examples.',
   },
   ar: {
+    hist: 'السجل', histTitle: '🕘 المحادثات القديمة', histEmpty: 'مفيش محادثات محفوظة لسه.', histNew: '➕ محادثة جديدة', histBack: '→ رجوع', histDel: 'امسح', histDelAsk: 'تمسح المحادثة دي؟', histNote: 'المحادثات محفوظة على الجهاز ده.', newChat: 'محادثة جديدة',
+    mic: 'اتكلم (دوس تاني عشان توقف)', micLang: 'لغة الصوت: دوس عشان تبدل عربي / English', micNo: 'الكلام بالصوت مش شغال في المتصفح ده. استعمل Chrome أو Edge.', micDenied: 'اسمح للمايك في الموقع (علامة 🔒 جنب العنوان) وجرب تاني.', micErr: 'مسمعتكش ({e}). جرب تاني.', speakBtn: 'اقرأها بصوت', listening: 'بسمعك… اتكلم',
     aiStop: 'وقّف', aiBusy: '⏳ الـ AI عليه ضغط دلوقتي، جربت 3 مرات. دوس “جرب تاني” كمان شوية (الملفات محفوظة).', aiFailed: '⚠️ الـ AI مقدرش يرد المرة دي. دوس “جرب تاني”.', aiRetry: '🔁 جرب تاني',
     slashCreate: 'Create skill', slashCreateSub: 'احفظ أمر المساعد يفتكره', slashNone: 'مفيش skill بالاسم ده. اختار “Create skill” عشان تعمل واحد.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ تعديل skill', skIntro: 'الـ <b>skill</b> أمر محفوظ: تديله اسم، والكلام اللي هتقوله، والمساعد يعمل إيه. بعد كده اكتب <b>/</b> واختاره، أو قول كلامه.',
@@ -3045,6 +3050,12 @@ function addMsg(who, html, buttons = [], chips = false) {
     });
     el.appendChild(row);
   }
+  if (who === 'bot' && canSpeak && !/ai-dots/.test(html)) {
+    const sp = document.createElement('button');
+    sp.type = 'button'; sp.className = 'ai-speak'; sp.textContent = '🔊'; sp.title = tr('speakBtn');
+    sp.addEventListener('click', () => { if (sp.classList.contains('is-speaking')) stopSpeaking(); else speak(el.querySelector('.ai-bubble').innerHTML, { el: sp }); });
+    el.querySelector('.ai-bubble').appendChild(sp);
+  }
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
   return el;
@@ -3177,6 +3188,96 @@ function slashWire() {
   inp.addEventListener('blur', () => setTimeout(slashClose, 150));
 }
 
+// ── Chat history (on this device) ──────────────────────
+let chatId = null, chatTitle = '';
+const uidNow = () => store.user?.uid || 'guest';
+function saveNow() {
+  if (!chatId) return;
+  const box = $('ai-messages');
+  if (box.querySelectorAll('.ai-me').length === 0) return;     // nothing said yet
+  saveChat(uidNow(), { id: chatId, title: chatTitle || tr('newChat'), html: snapshotHtml(box), state: claudeReady() ? getChatState() : null });
+}
+function newChat() {
+  saveNow();
+  chatId = null; chatTitle = '';
+  lastAction = null; question = null; queue = []; lastTaskId = null; endGame(); resetClaude(); stopSpeaking(); greet();
+}
+function openChat(c) {
+  saveNow();
+  closeHistory();
+  chatId = c.id; chatTitle = c.title;
+  lastAction = null; question = null; queue = []; lastTaskId = null; endGame(); stopSpeaking();
+  if (c.state) setChatState(c.state); else resetClaude();
+  const box = $('ai-messages');
+  box.innerHTML = c.html || '';
+  box.querySelectorAll('.ai-msg.ai-bot').forEach(m => {           // put the 🔊 buttons back
+    if (!canSpeak) return;
+    const b = m.querySelector('.ai-bubble'); if (!b) return;
+    const sp = document.createElement('button');
+    sp.type = 'button'; sp.className = 'ai-speak'; sp.textContent = '🔊'; sp.title = tr('speakBtn');
+    sp.addEventListener('click', () => { if (sp.classList.contains('is-speaking')) stopSpeaking(); else speak(b.innerHTML, { el: sp }); });
+    b.appendChild(sp);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+function closeHistory() { $('ai-hist')?.remove(); }
+function showHistory() {
+  if ($('ai-hist')) return closeHistory();
+  saveNow();
+  const list = loadChats(uidNow());
+  const fmt = ts => new Date(ts).toLocaleString(L === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const box = document.createElement('div');
+  box.id = 'ai-hist'; box.className = 'ai-hist';
+  box.innerHTML = `<div class="ai-hist-head"><b>${esc(tr('histTitle'))}</b><button type="button" class="ai-icon-btn ai-hist-x">✕</button></div>
+    <button type="button" class="btn btn-primary ai-hist-new">${esc(tr('histNew'))}</button>
+    <div class="ai-hist-list">${list.length ? list.map(c => `<div class="ai-hist-item${c.id === chatId ? ' cur' : ''}" data-id="${esc(c.id)}">
+      <div class="ai-hist-txt"><span dir="auto">${esc(c.title)}</span><small>${esc(fmt(c.at))}</small></div>
+      <button type="button" class="ai-hist-del" title="${esc(tr('histDel'))}">🗑️</button></div>`).join('') : `<p class="ai-hist-empty">${esc(tr('histEmpty'))}</p>`}</div>
+    <small class="ai-hist-note">${esc(tr('histNote'))}</small>`;
+  $('ai-panel').appendChild(box);
+  box.querySelector('.ai-hist-x').onclick = closeHistory;
+  box.querySelector('.ai-hist-new').onclick = () => { closeHistory(); newChat(); };
+  box.querySelectorAll('.ai-hist-item').forEach(row => {
+    const c = list.find(x => x.id === row.dataset.id);
+    row.addEventListener('click', e => {
+      if (e.target.closest('.ai-hist-del')) {
+        if (!confirm(tr('histDelAsk'))) return;
+        deleteChat(uidNow(), c.id);
+        if (c.id === chatId) { chatId = null; chatTitle = ''; }
+        closeHistory(); showHistory(); return;
+      }
+      openChat(c);
+    });
+  });
+}
+
+// ── Voice ─────────────────────────────────────────────
+let micLang = (() => { try { return localStorage.getItem('wq_mic_lang') || ''; } catch (e) { return ''; } })();
+let replyAloud = false;            // the last message was spoken → read the answer out loud
+function micLangNow() { return micLang || (L === 'ar' ? 'ar' : 'en'); }
+function paintMic() {
+  $('ai-mic-lang').textContent = micLangNow() === 'ar' ? 'ع' : 'EN';
+  $('ai-mic').classList.toggle('is-on', isListening());
+}
+function toggleMic() {
+  if (isListening()) { stopListening(); return; }
+  if (!canListen) { say(esc(tr('micNo'))); return; }
+  if (busy) return;
+  stopSpeaking();
+  const inp = $('ai-input');
+  const before = inp.value;
+  inp.placeholder = tr('listening');
+  listen(micLangNow(), {
+    onText: t => { inp.value = (before ? before + ' ' : '') + t; },
+    onEnd: t => {
+      inp.placeholder = tr('ph'); paintMic();
+      if (t) { replyAloud = true; $('ai-form').requestSubmit(); }
+    },
+    onError: e => { inp.placeholder = tr('ph'); paintMic(); say(esc(e === 'not-allowed' || e === 'service-not-allowed' ? tr('micDenied') : tr('micErr', { e }))); },
+  });
+  paintMic();
+}
+
 const transient = e => ['timeout', 'network', 'busy', 'overloaded', 'rate_limit'].includes(e?.kind) || [429, 500, 502, 503, 504].includes(+e?.status)
   || /high demand|overloaded|unavailable|try again|took too long|timeout/i.test(e?.message || '');
 async function retrySend(text, files) {
@@ -3198,6 +3299,9 @@ async function submit(text) {
   if (!text && !files.length) return;
   busy = true;
   setSending(true);
+  if (!chatId) { chatId = 'c' + Date.now().toString(36); chatTitle = (text || files.map(f => f.name).join(', ') || tr('newChat')).slice(0, 60); }
+  const aloud = replyAloud; replyAloud = false;
+  const countBefore = $('ai-messages').children.length;
   renderPending();
   $('ai-input').value = '';
   const shown = text;
@@ -3252,7 +3356,15 @@ async function submit(text) {
     await drain();
   }
   catch (e) { console.error(e); say(tr('error', { msg: esc(e.message) })); }
-  finally { busy = false; setSending(false); $('ai-input').focus(); }
+  finally {
+    busy = false; setSending(false); $('ai-input').focus();
+    try { saveNow(); } catch (e) { console.warn('history', e); }
+    if (aloud) {                                   // read the new answer(s) out loud
+      const msgs = [...$('ai-messages').children].slice(countBefore).filter(m => m.classList.contains('ai-bot'));
+      const last = msgs[msgs.length - 1];
+      if (last) speak(last.querySelector('.ai-bubble').innerHTML, { el: last.querySelector('.ai-speak') });
+    }
+  }
 }
 
 // What Claude's turn needs from the chat UI
@@ -3274,7 +3386,11 @@ function applyUiText() {
   $('ai-title').textContent = claudeReady() ? '✨ AI' : '🤖 ' + tr('title');
   $('ai-input').placeholder = tr('ph');
   $('ai-send').title = tr('send');
-  $('ai-clear').title = tr('clear');
+  $('ai-clear').title = tr('newChat');
+  $('ai-history').title = tr('hist');
+  $('ai-mic').title = tr('mic');
+  $('ai-mic-lang').title = tr('micLang');
+  if ($('ai-mic-lang')) paintMic();
   $('ai-close').title = tr('close');
   $('ai-fab').title = tr('title');
   renderChips();
@@ -3334,7 +3450,12 @@ export function initAssistant() {
   applyUiText();
   $('ai-fab').addEventListener('click', openAssistant);
   $('ai-close').addEventListener('click', closeAssistant);
-  $('ai-clear').addEventListener('click', () => { lastAction = null; question = null; queue = []; lastTaskId = null; endGame(); resetClaude(); greet(); });
+  $('ai-clear').addEventListener('click', newChat);
+  $('ai-history').addEventListener('click', showHistory);
+  $('ai-mic').addEventListener('click', toggleMic);
+  $('ai-mic-lang').addEventListener('click', () => { micLang = micLangNow() === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('wq_mic_lang', micLang); } catch (e) {} paintMic(); });
+  if (!canListen) { $('ai-mic').classList.add('hidden'); $('ai-mic-lang').classList.add('hidden'); }
+  paintMic();
   $('ai-form').addEventListener('submit', e => {
     e.preventDefault();
     if (busy) { stopClaude(); return; }      // the button is ⏹ Stop while the AI is answering

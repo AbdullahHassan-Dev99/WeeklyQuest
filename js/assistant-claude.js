@@ -112,6 +112,16 @@ function pdfLinks() {
   return made.map(f => `<a class="ai-pdf-link" dir="ltr" href="${f.url}" download="${esc(f.name)}">⬇️ ${esc(f.name)} <small>(${f.pages} ${f.pages === 1 ? 'page' : 'pages'})</small></a>`).join('');
 }
 export function resetClaude() { convo = []; ids = newIds(); carry = ''; note = ''; }
+/** For chat history: the AI's side of the chat, and putting an old chat back. */
+export function getChatState() {
+  return { convo, carry, ids: { toRef: [...ids.toRef], toId: [...ids.toId], n: ids.n } };
+}
+export function setChatState(st) {
+  convo = Array.isArray(st?.convo) ? st.convo : [];
+  carry = st?.carry || ''; note = '';
+  ids = newIds();
+  if (st?.ids) { ids.toRef = new Map(st.ids.toRef || []); ids.toId = new Map(st.ids.toId || []); ids.n = { t: 0, s: 0, e: 0, ...(st.ids.n || {}) }; }
+}
 
 /** Restart a long chat, carrying a short recap of its last messages. */
 function compact() {
