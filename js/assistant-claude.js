@@ -22,7 +22,7 @@ const MAX_MESSAGES = 120;                // …or has this many messages (the wo
 // ── Texts ──
 const TX = {
   ar: {
-    hello: 'أهلاً {name} 👋 أنا Claude، معاك هنا في الموقع. اتكلم معايا عادي: أضيفلك مهام، أنظملك يومك، أشغل التايمر، أو نذاكر سوا.',
+    hello: 'أهلاً {name} 👋 أنا المساعد الذكي بتاع الموقع. اتكلم معايا عادي: أضيفلك مهام، أنظملك يومك، أشغل التايمر، أو نذاكر سوا.',
     undo: 'تراجع', undid: '↩️ رجّعت اللي اتعمل.',
     refused: 'معلش، مش هقدر أساعد في دي. جرب تسألني بطريقة تانية.',
     empty: 'تمام 👍', doneNoText: 'تمام، خلصت ✅',
@@ -30,8 +30,8 @@ const TX = {
     fallback: '⚠️ {why}. هرد عليك بالمساعد العادي.',
     halfDone: '⚠️ {why}. اللي اتعمل لحد دلوقتي اتحفظ.',
     why: {
-      network: 'مش قادر أوصل لـ Claude (النت أو رابط السيرفر)',
-      timeout: 'Claude اتأخر في الرد',
+      network: 'مش قادر أوصل للمساعد الذكي (النت أو رابط السيرفر)',
+      timeout: 'المساعد الذكي اتأخر في الرد',
       auth: 'محتاج تسجل دخول تاني',
       forbidden: 'الحساب ده مش متضاف في ALLOWED_EMAILS على السيرفر',
       not_configured: 'السيرفر لسه مش متظبط: ALLOWED_EMAILS فاضي',
@@ -39,12 +39,13 @@ const TX = {
       origin: 'رابط الموقع ده مش متضاف في ALLOWED_ORIGINS على السيرفر',
       rate: 'رسايل كتير ورا بعض، استنى دقيقة',
       too_long: 'المحادثة طولت أوي، امسحها وابدأ من جديد',
-      anthropic: 'Claude رجّع خطأ: {msg}',
+      anthropic: 'الـ AI رجّع خطأ: {msg}',
+      provider: 'الـ AI رجّع خطأ: {msg}',
       other: 'حصلت مشكلة: {msg}',
     },
   },
   en: {
-    hello: 'Hi {name} 👋 I\'m Claude, here in the app with you. Just talk to me: I can add tasks, plan your day, run the timer, or study with you.',
+    hello: 'Hi {name} 👋 I\'m the app\'s AI assistant. Just talk to me: I can add tasks, plan your day, run the timer, or study with you.',
     undo: 'Undo', undid: '↩️ Undone.',
     refused: 'Sorry, I can\'t help with that one. Try asking another way.',
     empty: 'OK 👍', doneNoText: 'Done ✅',
@@ -52,8 +53,8 @@ const TX = {
     fallback: '⚠️ {why}. Answering with the basic assistant.',
     halfDone: '⚠️ {why}. What was done so far is saved.',
     why: {
-      network: 'Can\'t reach Claude (internet or the worker link)',
-      timeout: 'Claude took too long to answer',
+      network: 'Can\'t reach the AI assistant (internet or the worker link)',
+      timeout: 'The AI took too long to answer',
       auth: 'Please sign in again',
       forbidden: 'This account isn\'t in ALLOWED_EMAILS on the worker',
       not_configured: 'The worker isn\'t set up yet: ALLOWED_EMAILS is empty',
@@ -61,7 +62,8 @@ const TX = {
       origin: 'This site isn\'t in ALLOWED_ORIGINS on the worker',
       rate: 'Too many messages in a row, wait a minute',
       too_long: 'This chat got too long; clear it and start again',
-      anthropic: 'Claude returned an error: {msg}',
+      anthropic: 'The AI returned an error: {msg}',
+      provider: 'The AI returned an error: {msg}',
       other: 'Something went wrong: {msg}',
     },
   },

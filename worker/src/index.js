@@ -5,6 +5,7 @@
 // be used for anything but this assistant. The tools run in the browser.
 import Anthropic from '@anthropic-ai/sdk';
 import { SYSTEM, TOOLS } from './prompt.js';
+import { askGemini, ProviderError } from './gemini.js';
 
 const GOOGLE_JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const MAX_BODY_CHARS = 600_000;
@@ -30,7 +31,9 @@ export default {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
       if (request.method === 'GET') {
         // Health check: says whether the worker is set up, nothing more
-        return reply({ ok: true, model: modelOf(env), key: !!env.ANTHROPIC_API_KEY, users: !!(env.ALLOWED_EMAILS || env.ALLOWED_UIDS) });
+        const prov = providerOf(env);
+        return reply({ ok: true, provider: prov, model: prov === 'gemini' ? (env.GEMINI_MODEL || 'gemini (auto)') : modelOf(env),
+          key: prov === 'gemini' ? !!env.GEMINI_API_KEY : !!env.ANTHROPIC_API_KEY, users: !!(env.ALLOWED_EMAILS || env.ALLOWED_UIDS) });
       }
       if (request.method !== 'POST') throw new HttpError(405, 'method', 'Use POST.');
       if (request.headers.get('Origin') && !cors['Access-Control-Allow-Origin']) throw new HttpError(403, 'origin', 'This site is not in ALLOWED_ORIGINS.');
@@ -38,13 +41,26 @@ export default {
       const user = await verifyFirebaseToken(bearer(request), env);
       checkAllowed(user, env);
       rateLimit(user.sub);
-      if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, 'config', 'ANTHROPIC_API_KEY is not set on the worker.');
+      const provider = providerOf(env);
+      if (provider === 'gemini' && !env.GEMINI_API_KEY) throw new HttpError(500, 'config', 'GEMINI_API_KEY is not set on the worker.');
+      if (provider === 'claude' && !env.ANTHROPIC_API_KEY) throw new HttpError(500, 'config', 'ANTHROPIC_API_KEY is not set on the worker.');
 
       const raw = await request.text();
       if (raw.length > MAX_BODY_CHARS) throw new HttpError(413, 'too_long', 'This chat is too long. Clear it and start again.');
       let body;
       try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'bad_request', 'Body must be JSON.'); }
       const messages = checkMessages(body?.messages);
+
+      // ── Free provider: Google Gemini ──
+      if (provider === 'gemini') {
+        const g = await askGemini(env, messages);
+        return reply({
+          content: g.content, stop_reason: g.stop_reason, stop_details: null, model: g.model,
+          usage: { input: g.usage.prompt_tokens ?? 0, output: g.usage.completion_tokens ?? 0, cache_read: 0, cache_write: 0 },
+        });
+      }
+      // Claude: drop the Gemini-only field if a chat switched provider
+      for (const m of messages) if (m.role === 'assistant') m.content = m.content.map(b => (b.type === 'tool_use' && b._sig ? (({ _sig, ...rest }) => rest)(b) : b));
 
       const client = new Anthropic({
         apiKey: env.ANTHROPIC_API_KEY,
@@ -83,6 +99,10 @@ export default {
       });
     } catch (e) {
       if (e instanceof HttpError) return reply({ error: { type: e.type, message: e.message } }, e.status);
+      if (e instanceof ProviderError) {
+        console.error('gemini', e.status, e.kind, e.message);
+        return reply({ error: { type: 'provider', status: e.status, kind: e.kind, message: e.message } }, e.status === 429 ? 429 : 502);
+      }
       if (e instanceof Anthropic.APIError) {
         const status = e.status ?? 0;
         const detail = e.error?.error ?? {};
@@ -96,6 +116,12 @@ export default {
 };
 
 const modelOf = env => env.MODEL || 'claude-opus-5-5';
+// PROVIDER = "gemini" (free) or "claude". Without it: Gemini if only its key is set.
+const providerOf = env => {
+  const p = String(env.PROVIDER || '').toLowerCase();
+  if (p === 'gemini' || p === 'claude') return p;
+  return env.GEMINI_API_KEY && !env.ANTHROPIC_API_KEY ? 'gemini' : 'claude';
+};
 
 // ── CORS: only the site's own address may call this from a browser ──
 function corsHeaders(origin, env) {

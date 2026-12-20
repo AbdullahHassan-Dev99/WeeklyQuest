@@ -1,4 +1,4 @@
-# Cloudflare Worker that connects the site's assistant to Claude.
+# Cloudflare Worker that connects the site's assistant to an AI (Gemini free tier, or Claude).
 # Deployed by Cloudflare from this folder (steps in worker/README.md).
 name = "weeklyquest-claude"
 main = "src/index.js"
@@ -10,9 +10,14 @@ workers_dev = true
 FIREBASE_PROJECT_ID = "weekly-quest-ee4d2"
 # Sites allowed to call the worker from a browser (comma separated)
 ALLOWED_ORIGINS = "https://abdullahhassan-dev99.github.io"
+# Which AI answers: "gemini" (Google, free tier) or "claude" (paid Anthropic key)
+PROVIDER = "gemini"
+# Gemini model (leave as is; if it isn't available the worker tries newer/older Flash models)
+GEMINI_MODEL = "gemini-3.8-flash"
 # Claude model and effort (low is fastest and cheapest; medium/high think more)
 MODEL = "claude-opus-5-5"
 EFFORT = "low"
 # Secrets (added in the Cloudflare dashboard, never written here):
-#   ANTHROPIC_API_KEY  your Claude API key
+#   GEMINI_API_KEY     free key from https://aistudio.google.com/apikey (for PROVIDER = "gemini")
+#   ANTHROPIC_API_KEY  your Claude API key (for PROVIDER = "claude")
 #   ALLOWED_EMAILS     emails of the site accounts that may use the assistant

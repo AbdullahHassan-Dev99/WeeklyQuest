@@ -3103,7 +3103,7 @@ function claudeUi() {
 
 function applyUiText() {
   L = getLang() === 'ar' ? 'ar' : 'en';
-  $('ai-title').textContent = claudeReady() ? '✨ Claude' : '🤖 ' + tr('title');
+  $('ai-title').textContent = claudeReady() ? '✨ AI' : '🤖 ' + tr('title');
   $('ai-input').placeholder = tr('ph');
   $('ai-send').title = tr('send');
   $('ai-clear').title = tr('clear');
