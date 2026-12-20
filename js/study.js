@@ -381,10 +381,25 @@ function catRects(rows, coat, y0) {
 }
 
 const APPLE_PX = '<rect x="0" y="2" width="8" height="6" fill="#e05068"/><rect x="2" y="0" width="2" height="2" fill="#5d3a1a"/><rect x="4" y="0" width="3" height="2" fill="#38b764"/>';
+// Sitting pose, facing right (12 x 8, same baseline as the walking pose)
+const CAT_SIT = [
+  '........d.d.',
+  '.......dbdb.',
+  '.......bebe.',
+  '......bbbbbn',
+  '.d....bbbbl.',
+  'b....bbdbbl.',
+  'b...bbbbbbb.',
+  '.bbbbbbbbbb.',
+];
 function catSpriteInner(coat) {
-  return `${catRects(CAT_ROWS, coat, 0)}
-    <g class="leg-a">${catRects(CAT_LEGS[0], coat, 7)}</g>
-    <g class="leg-b">${catRects(CAT_LEGS[1], coat, 7)}</g>`;
+  return `<g class="cat-walk">${catRects(CAT_ROWS, coat, 0)}
+      <g class="leg-a">${catRects(CAT_LEGS[0], coat, 7)}</g>
+      <g class="leg-b">${catRects(CAT_LEGS[1], coat, 7)}</g>
+    </g>
+    <g class="cat-sit">${catRects(CAT_SIT, coat, 0)}</g>
+    <g class="cat-mouth-apple"><g transform="translate(44, 16) scale(0.75)">${APPLE_PX}</g></g>
+    <g class="cat-eat-apple">${APPLE_PX}</g>`;
 }
 
 function breakSceneSVG(coat) {
