@@ -2057,3 +2057,87 @@ html[data-theme="eclipse"] {
   --prio-medium:   #e9d6a2;
   --prio-low:      #9fb8ff;
 }
+
+/* ─── THEME: Swamp — haunted marsh, moss green, pale moonlight ─── */
+html[data-theme="swamp"] {
+  --bg-base:      #141614;
+  --bg-surface:   #1f241f;
+  --bg-elevated:  #333932;
+  --glass-bg:     #1f241f;
+  --glass-border: #0a0c0a;
+  --accent:       #5f6b34;
+  --accent-light: #9aa45a;
+  --accent-glow:  transparent;
+  --neon-cyan:    #a9b8a0;
+  --neon-pink:    #b08a5a;
+  --neon-gold:    #d9c98c;
+  --neon-green:   #9aa45a;
+  --neon-red:     #b5654a;
+  --neon-orange:  #b08a5a;
+  --logo-grad:    none;
+  --btn-grad:     #5f6b34;
+  --text-primary:   #e6e3cc;
+  --text-secondary: #b5b394;
+  --text-muted:     #7f8064;
+  --px-ink:       #0a0c0a;
+  --prio-critical: #b5654a;
+  --prio-high:     #b08a5a;
+  --prio-medium:   #d9c98c;
+  --prio-low:      #9aa45a;
+}
+
+/* ─── THEME: Velvet Aurora — #5B0F6E #A0126E #0C3A3C #0AA39A #2A0A2E #0B0B0F ─── */
+html[data-theme="aurora"] {
+  --bg-base:      #0b0b0f;
+  --bg-surface:   #1c0a20;
+  --bg-elevated:  #2a0a2e;
+  --glass-bg:     #1c0a20;
+  --glass-border: #050508;
+  --accent:       #a0126e;
+  --accent-light: #d0409c;
+  --accent-glow:  transparent;
+  --neon-cyan:    #0aa39a;
+  --neon-pink:    #a0126e;
+  --neon-gold:    #0aa39a;
+  --neon-green:   #0aa39a;
+  --neon-red:     #e0407a;
+  --neon-orange:  #c0569a;
+  --logo-grad:    none;
+  --btn-grad:     #a0126e;
+  --text-primary:   #f1e6f3;
+  --text-secondary: #c3a9c8;
+  --text-muted:     #8a6a90;
+  --px-ink:       #050508;
+  --prio-critical: #e0407a;
+  --prio-high:     #a0126e;
+  --prio-medium:   #b36fc4;
+  --prio-low:      #0aa39a;
+}
+
+/* ─── THEME: Dark Academia — #0b0d11 #222a2f #445257 #5b1c26 #829ea2 ─── */
+html[data-theme="academia"] {
+  --bg-base:      #0b0d11;
+  --bg-surface:   #161b20;
+  --bg-elevated:  #222a2f;
+  --glass-bg:     #161b20;
+  --glass-border: #050608;
+  --accent:       #5b1c26;
+  --accent-light: #8a3a46;
+  --accent-glow:  transparent;
+  --neon-cyan:    #829ea2;
+  --neon-pink:    #8a3a46;
+  --neon-gold:    #829ea2;
+  --neon-green:   #9bb5a0;
+  --neon-red:     #a8434f;
+  --neon-orange:  #8a3a46;
+  --logo-grad:    none;
+  --btn-grad:     #5b1c26;
+  --text-primary:   #e4e8e6;
+  --text-secondary: #a9b8ba;
+  --text-muted:     #6a7a7e;
+  --px-ink:       #050608;
+  --prio-critical: #a8434f;
+  --prio-high:     #8a3a46;
+  --prio-medium:   #829ea2;
+  --prio-low:      #445257;
+}

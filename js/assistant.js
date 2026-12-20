@@ -2178,6 +2178,9 @@ function navCmd(text) {
 const THEMES = {
   cosmic: ['🏰 Knight', 'cosmic|knight|نايت|فارس|كوزميك|كوزمك|space'],
   eclipse: ['🌑 Eclipse', 'eclipse|اكليبس|كسوف|احمر|red|blood'],
+  swamp: ['🌕 Swamp', 'swamp|سوامب|مستنقع|قمر|moon|زيتي|olive'],
+  aurora: ['🌌 Velvet Aurora', 'aurora|velvet|اورورا|فيلفت|بنفسجي|موف|purple|violet'],
+  academia: ['📜 Dark Academia', 'academia|اكاديميا|اكاديمي|نبيتي|burgundy'],
   ember: ['🔥 Ember', 'ember|امبر|برتقالي|اورانج|نار|orange|fire'],
   ocean: ['🌊 Ocean', 'ocean|اوشن|محيط|ازرق|لبني|بحري|blue|sea|teal'],
   rose: ['🌹 Rose Gold', 'rose(?:\\sgold)?|روز(?:\\sجولد)?|وردي|بينك|pink'],
