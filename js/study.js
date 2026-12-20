@@ -352,39 +352,54 @@ const DOLLARS_PER_MIN = 1;
 let lastTreeKey = '';
 
 function treeSVG(p) {
-  // p: 0..1 growth of the current focus session
+  // p: 0..1 growth of the current focus session. Drawn as pixel art on a
+  // 25 x 22 grid (each cell 8px) so it matches the retro look.
   const g = Math.max(0, Math.min(1, p));
-  const trunkH = g < 0.08 ? 0 : 14 + 66 * Math.min(1, (g - 0.08) / 0.62);
-  const trunkW = 4 + 8 * g;
-  const groundY = 170, topY = groundY - trunkH;
-  const crown = g < 0.2 ? 0 : 10 + 46 * Math.min(1, (g - 0.2) / 0.7);
-  const leaf = 'var(--tree-leaf, #34d399)', leaf2 = 'var(--tree-leaf2, #10b981)', bark = 'var(--tree-bark, #a16207)';
-  let svg = `<svg viewBox="0 0 200 190" width="100%" height="100%" role="img">
-    <ellipse cx="100" cy="${groundY + 6}" rx="62" ry="9" fill="rgba(255,255,255,0.06)"/>
-    <path d="M58 ${groundY + 4} Q100 ${groundY - 10} 142 ${groundY + 4} Z" fill="var(--tree-soil, #6b4f2a)"/>`;
-  if (trunkH === 0) {
-    // seed
-    svg += `<ellipse cx="100" cy="${groundY - 4}" rx="6" ry="4.5" fill="${bark}"/>`;
-  } else {
-    svg += `<path d="M${100 - trunkW / 2} ${groundY} L${100 - trunkW / 3} ${topY + 6} L${100 + trunkW / 3} ${topY + 6} L${100 + trunkW / 2} ${groundY} Z" fill="${bark}"/>`;
-    if (crown === 0) {
-      // sprout: two small leaves
-      svg += `<ellipse cx="${93}" cy="${topY + 2}" rx="8" ry="4" transform="rotate(-25 93 ${topY + 2})" fill="${leaf}"/>
-        <ellipse cx="${107}" cy="${topY + 2}" rx="8" ry="4" transform="rotate(25 107 ${topY + 2})" fill="${leaf2}"/>`;
-    } else {
-      const c = crown, cy = topY;
-      if (g > 0.45) svg += `<path d="M100 ${cy + c * 0.5} L${100 - c * 0.55} ${cy + c * 0.1} M100 ${cy + c * 0.7} L${100 + c * 0.55} ${cy + c * 0.25}" stroke="${bark}" stroke-width="${2 + 2 * g}" stroke-linecap="round"/>`;
-      svg += `<circle cx="100" cy="${cy}" r="${c * 0.72}" fill="${leaf2}"/>`;
-      if (g > 0.4) svg += `<circle cx="${100 - c * 0.55}" cy="${cy + c * 0.18}" r="${c * 0.5}" fill="${leaf}"/><circle cx="${100 + c * 0.55}" cy="${cy + c * 0.22}" r="${c * 0.5}" fill="${leaf2}"/>`;
-      if (g > 0.65) svg += `<circle cx="100" cy="${cy - c * 0.45}" r="${c * 0.52}" fill="${leaf}"/>`;
-      if (g >= 1) {
-        [[-0.4, -0.1], [0.35, -0.3], [0.1, 0.25], [-0.15, -0.55], [0.6, 0.15]].forEach(([dx, dy]) => {
-          svg += `<circle cx="${100 + dx * c}" cy="${cy + dy * c}" r="4" fill="var(--tree-fruit, #f87171)"/>`;
-        });
-      }
+  const W = 25, H = 22, C = 8, cx = 12, ground = 19;
+  const cells = [];
+  const put = (x, y, c) => { if (x >= 0 && x < W && y >= 0 && y < H) cells.push([x, y, c]); };
+  const SOIL = '#6b4f2a', SOIL2 = '#8a6a3a', BARK = '#8b5a2b', BARK2 = '#5d3a1a';
+  const LEAF = '#38b764', LEAF2 = '#a7f070', LEAF3 = '#257179', FRUIT = '#e05068';
+
+  for (let x = cx - 6; x <= cx + 6; x++) put(x, ground + 1, SOIL);
+  for (let x = cx - 4; x <= cx + 4; x++) put(x, ground, (x % 2) ? SOIL2 : SOIL);
+  for (let x = cx - 7; x <= cx + 7; x++) put(x, ground + 2, SOIL2);
+
+  if (g < 0.08) {                      // seed
+    put(cx, ground - 1, BARK); put(cx + 1, ground - 1, BARK2);
+    return svgOf(cells, W, H, C);
+  }
+  const trunkH = Math.round(2 + 9 * Math.min(1, (g - 0.08) / 0.62));
+  const thick = g > 0.55 ? 2 : 1;
+  for (let i = 1; i <= trunkH; i++) {
+    put(cx, ground - i, BARK);
+    if (thick > 1) put(cx + 1, ground - i, BARK2);
+  }
+  const top = ground - trunkH;
+  if (g < 0.22) {                      // sprout
+    put(cx - 1, top, LEAF); put(cx - 2, top - 1, LEAF2);
+    put(cx + 1, top, LEAF); put(cx + 2, top - 1, LEAF2);
+    return svgOf(cells, W, H, C);
+  }
+  const r = 1.5 + 6 * Math.min(1, (g - 0.22) / 0.7);
+  const ccx = cx + (thick > 1 ? 0.5 : 0), ccy = top - r * 0.45;
+  for (let y = Math.floor(ccy - r); y <= Math.ceil(ccy + r); y++) {
+    for (let x = Math.floor(ccx - r); x <= Math.ceil(ccx + r); x++) {
+      const d = Math.hypot(x - ccx, (y - ccy) * 1.1);
+      if (d > r) continue;
+      const light = (x - ccx) + (y - ccy) < -r * 0.3;
+      put(x, y, d > r - 1 ? LEAF3 : light ? LEAF2 : LEAF);
     }
   }
-  return svg + '</svg>';
+  if (g >= 1) {
+    [[-3, 0], [2, -2], [0, 2], [-1, -3], [4, 1]].forEach(([dx, dy]) => put(Math.round(ccx + dx), Math.round(ccy + dy), FRUIT));
+  }
+  return svgOf(cells, W, H, C);
+}
+
+function svgOf(cells, W, H, C) {
+  return `<svg viewBox="0 0 ${W * C} ${H * C}" width="100%" height="100%" shape-rendering="crispEdges" role="img">${
+    cells.map(([x, y, c]) => `<rect x="${x * C}" y="${y * C}" width="${C}" height="${C}" fill="${c}"/>`).join('')}</svg>`;
 }
 
 function treeProgress(msLeft, total) {
