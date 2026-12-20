@@ -427,18 +427,132 @@ function catSpriteInner(coat) {
     </g>`;
 }
 
-function breakSceneSVG(coat) {
-  const cells = treeCells(1).filter(([x, y, c]) => !(x === 17 && y === 6 && c === '#e05068'));   // this apple is the one that falls
+// Canopy of the full-grown tree (matches treeCells(1)): centre and radius in cells
+const CANOPY = { cx: 12.5, cy: 4.625, r: 7.5 };
+
+/** N apple spots spread over the canopy (golden-angle spiral), lowest first so they fall bottom-up. */
+function appleSpots(n) {
+  const spots = [], used = new Set();
+  const R = CANOPY.r - 1.6;
+  for (let i = 0; i < n; i++) {
+    const ang = i * 2.39996, rad = R * Math.sqrt((i + 0.5) / n);
+    let x = Math.round(CANOPY.cx + rad * Math.cos(ang) - 0.5), y = Math.round(CANOPY.cy + rad * Math.sin(ang) * 0.9);
+    for (let k = 0; used.has(`${x},${y}`) && k < 8; k++) x += (k % 2 ? -k : k);   // nudge off a taken cell
+    used.add(`${x},${y}`);
+    spots.push({ x: x * TC, y: y * TC });
+  }
+  return spots.sort((p, q) => q.y - p.y || p.x - q.x);
+}
+
+function breakSceneSVG(coat, n) {
+  const cells = treeCells(1).filter(([, , c]) => c !== '#e05068');            // tree without its default fruit
   const tree = cells.map(([x, y, c]) => `<rect x="${x * TC}" y="${y * TC}" width="${TC}" height="${TC}" fill="${c}"/>`).join('');
-  const apple = APPLE_PX;
+  const spots = appleSpots(n);
   return `<svg viewBox="0 0 ${TW * TC} ${TH * TC}" width="100%" height="100%" shape-rendering="crispEdges" role="img" class="break-scene">
     ${tree}
-    <g class="brk-apple" style="transform: translate(136px, 48px)">${apple}</g>
+    ${spots.map((p, i) => `<g class="t-apple" data-i="${i}" transform="translate(${p.x} ${p.y})">${APPLE_PX}</g>`).join('')}
+    <g class="brk-apple" style="display:none">${APPLE_PX}</g>
     <g class="brk-cat">
       <g class="brk-cat-flip"><g class="brk-cat-sprite">${catSpriteInner(coat)}</g></g>
     </g>
   </svg>`;
 }
+
+// ── Break scene motion ──
+// The break shows one apple per minute of break. One falls at the start of every
+// break minute (the first as soon as the timer starts); the cat walks over, carries
+// it aside, sits and eats it, then paces again. Everything is computed from the
+// break's elapsed time, so pausing the timer pauses the scene.
+const PACE_MIN = 8, PACE_MAX = 148, PACE_SPEED = 0.035, WALK_SPEED = 0.06, GROUND_Y = 144, CAT_Y = 128, MOUTH = 44;
+const EAT_MS = 6000;
+let brkRaf = 0, brkScene = null;
+
+/** Position + facing on a back-and-forth walk starting at x0 going in dir (1 right / -1 left). */
+function paceAt(x0, dir, t) {
+  const span = PACE_MAX - PACE_MIN;
+  let u = (dir > 0 ? x0 - PACE_MIN : 2 * span - (x0 - PACE_MIN)) + t * PACE_SPEED;   // unfold to a 2*span cycle
+  u = ((u % (2 * span)) + 2 * span) % (2 * span);
+  return u <= span ? { x: PACE_MIN + u, dir: 1 } : { x: PACE_MAX - (u - span), dir: -1 };
+}
+
+/** Plan for the apple that falls at the start of minute k: where it lands and when the cat does what. */
+function eventPlan(k, spot, catAtStart) {
+  const ax = spot.x, stop = Math.max(0, Math.min(PACE_MAX + 4, ax - MOUTH));
+  const tFall = 600, tLand = 1600;
+  const tArrive = tLand + Math.abs(stop - catAtStart.x) / WALK_SPEED;
+  const tPick = tArrive + 500;
+  const tSit = tPick + Math.abs(stop - 2) / WALK_SPEED;
+  const tStand = tSit + EAT_MS;
+  return { ax, ay: spot.y, stop, tFall, tLand, tArrive, tPick, tSit, tStand };
+}
+
+function sceneState(e, n, spots) {
+  // Cat before any event / when idle: just pacing
+  if (e == null) return { cat: paceAt(PACE_MIN, 1, performance.now()), fallen: 0 };
+  const k = Math.min(Math.floor(e / 60000), n);
+  // Where the cat is when event k starts: replay previous events quickly (each ends pacing from x=2 going right)
+  let catPos = { x: PACE_MIN, dir: 1 };
+  if (k > 0) {
+    const prevPlan = eventPlan(k - 1, spots[k - 1], prevCatStart(k - 1, spots));
+    catPos = paceAt(2, 1, 60000 - prevPlan.tStand);
+  }
+  if (k >= n) {                       // all apples eaten: pace
+    const lastPlan = n ? eventPlan(n - 1, spots[n - 1], prevCatStart(n - 1, spots)) : null;
+    return { cat: lastPlan ? paceAt(2, 1, e - (n - 1) * 60000 - lastPlan.tStand) : paceAt(PACE_MIN, 1, e), fallen: n };
+  }
+  const lt = e - k * 60000, pl = eventPlan(k, spots[k], catPos);
+  const st = { fallen: k, plan: pl, lt };
+  // falling apple
+  if (lt < pl.tFall) st.apple = { x: pl.ax + [0, 1, -1, 1, 0][Math.floor(lt / 120) % 5], y: pl.ay, onTree: true };
+  else if (lt < pl.tLand) { const f = (lt - pl.tFall) / (pl.tLand - pl.tFall); st.apple = { x: pl.ax, y: pl.ay + (GROUND_Y - pl.ay) * f * f }; }
+  else if (lt < pl.tPick) st.apple = { x: pl.ax, y: GROUND_Y - (lt < pl.tLand + 250 ? 4 : 0) };
+  // cat
+  if (lt < pl.tArrive) {
+    const dir = pl.stop >= catPos.x ? 1 : -1;
+    const x = lt < pl.tLand ? catPos.x : catPos.x + dir * Math.min(Math.abs(pl.stop - catPos.x), (lt - pl.tLand) * WALK_SPEED);
+    st.cat = { x, dir: lt < pl.tLand ? catPos.dir : dir };
+  } else if (lt < pl.tPick) st.cat = { x: pl.stop, dir: 1 };
+  else if (lt < pl.tSit) st.cat = { x: pl.stop - Math.min(pl.stop - 2, (lt - pl.tPick) * WALK_SPEED), dir: -1, carrying: true };
+  else if (lt < pl.tStand) st.cat = { x: 2, dir: -1, sitting: true, bite: Math.min(3, Math.floor((lt - pl.tSit) / (EAT_MS / 4))) };
+  else st.cat = paceAt(2, 1, lt - pl.tStand);
+  return st;
+}
+function prevCatStart(k, spots) {
+  if (k <= 0) return { x: PACE_MIN, dir: 1 };
+  const pl = eventPlan(k - 1, spots[k - 1], prevCatStart(k - 1, spots));
+  return paceAt(2, 1, 60000 - pl.tStand);
+}
+
+function drawBreakFrame() {
+  brkRaf = 0;
+  const stage = $('tree-stage');
+  const svg = stage?.querySelector('.break-scene');
+  if (!svg || timer.mode === 'focus') return;
+  const n = brkScene.n, spots = brkScene.spots;
+  const e = timer.status === 'idle' ? null : Math.max(0, timer.durationMin * 60000 - remainingMs());
+  const st = sceneState(e, n, spots);
+  // apples still on the tree (the one in play is drawn separately)
+  svg.querySelectorAll('.t-apple').forEach(el => {
+    const i = Number(el.dataset.i);
+    el.style.display = i < st.fallen || (st.plan && i === st.fallen) ? 'none' : '';
+  });
+  const fa = svg.querySelector('.brk-apple');
+  if (st.apple) { fa.style.display = ''; fa.setAttribute('transform', `translate(${st.apple.x} ${st.apple.y})`); } else fa.style.display = 'none';
+  // cat
+  const c = st.cat;
+  svg.querySelector('.brk-cat').setAttribute('transform', `translate(${c.x.toFixed(1)} ${CAT_Y})`);
+  svg.querySelector('.brk-cat-flip').setAttribute('transform', c.dir < 0 ? 'translate(48 0) scale(-1 1)' : '');
+  svg.querySelector('.cat-walk').style.opacity = c.sitting ? 0 : 1;
+  svg.querySelector('.cat-sit').style.opacity = c.sitting ? 1 : 0;
+  svg.querySelector('.cat-mouth-apple').style.opacity = c.carrying ? 1 : 0;
+  svg.querySelector('.cat-eat-apple').style.opacity = c.sitting ? 1 : 0;
+  svg.querySelectorAll('.bite').forEach((b, i) => { b.style.opacity = c.sitting && i === c.bite ? 1 : 0; });
+  svg.classList.toggle('is-sitting', !!c.sitting);
+  svg.classList.toggle('is-still', timer.status === 'paused');
+  if (timer.status !== 'paused') brkRaf = requestAnimationFrame(drawBreakFrame);
+}
+function startBreakLoop() { if (!brkRaf) brkRaf = requestAnimationFrame(drawBreakFrame); }
+function stopBreakLoop() { if (brkRaf) cancelAnimationFrame(brkRaf); brkRaf = 0; }
 
 function treeCells(p) {
   // p: 0..1 growth of the current focus session. Drawn as pixel art on a
@@ -506,16 +620,18 @@ function renderTree(msLeft, total) {
   lastTreeKey = key;
   const isBreak = timer.mode !== 'focus';
   if (isBreak) {
-    // Draw the scene once per break so the animation (and the cat) doesn't restart on every refresh
-    if (stage.dataset.scene !== timer.mode) {
-      stage.dataset.scene = timer.mode;
-      stage.innerHTML = breakSceneSVG(CAT_COAT);
+    // One apple per minute of break; redraw the tree only when the break (or its length) changes
+    const n = Math.max(1, Math.min(40, Math.round(timer.status === 'idle' ? modeMinutes(timer.mode) : timer.durationMin)));
+    const sceneKey = `${timer.mode}|${n}`;
+    if (stage.dataset.scene !== sceneKey) {
+      stage.dataset.scene = sceneKey;
+      brkScene = { n, spots: appleSpots(n) };
+      stage.innerHTML = breakSceneSVG(CAT_COAT, n);
     }
-    // While the break timer runs, apples fall and the cat eats them; before that it just paces and waits
-    stage.classList.toggle('brk-live', timer.status !== 'idle');
-    stage.classList.toggle('brk-paused', timer.status === 'paused');
+    stopBreakLoop();
+    drawBreakFrame();
   } else {
-    stage.classList.remove('brk-live', 'brk-paused');
+    stopBreakLoop();
     stage.dataset.scene = '';
     stage.innerHTML = treeSVG(p);
   }
