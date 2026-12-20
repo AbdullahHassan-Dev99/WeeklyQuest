@@ -105,7 +105,14 @@ export async function askGemini(env, messages) {
   const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: 24000, reasoning_effort: env.GEMINI_EFFORT || 'low' };
   let last;
   const started = Date.now();
-  for (const model of models) {
+  // Two passes over the models: a model that was busy (503/429) a moment ago often answers on the second try.
+  // A model that timed out isn't tried again (the answer is long; another try would time out too).
+  const slow = new Set();
+  const queue = [...models, ...models];
+  for (let qi = 0; qi < queue.length; qi++) {
+    const model = queue[qi];
+    if (slow.has(model)) continue;
+    if (qi === models.length) await new Promise(r => setTimeout(r, 1500));   // short pause before the second pass
     const left = TOTAL_MS - (Date.now() - started);
     if (left < 5_000) break;
     const ctrl = new AbortController();
@@ -123,6 +130,7 @@ export async function askGemini(env, messages) {
     } catch (e) {
       clearTimeout(timer);
       console.log('gemini', model, 'failed after', Date.now() - t0, 'ms:', ctrl.signal.aborted ? 'timeout' : e.message);
+      if (ctrl.signal.aborted) slow.add(model);
       last = new ProviderError(504, ctrl.signal.aborted ? `Gemini (${model}) took too long to answer.` : `Could not reach Gemini: ${e.message}`, 'timeout');
       continue;                                   // try the next (often faster) model
     }
@@ -137,6 +145,7 @@ export async function askGemini(env, messages) {
     const tryNext = r.status === 404 || r.status === 503 || r.status === 500 || r.status === 429   // 429: busy or this model's free quota is used up; others have their own
       || (r.status === 400 && /model/i.test(last.message) && /not found|not supported|unknown/i.test(last.message));
     if (!tryNext) break;
+    if (r.status === 404 || r.status === 400) slow.add(model);   // not available to this key: skip it next pass
   }
   throw last;
 }

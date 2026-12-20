@@ -23,6 +23,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // ══════════════════════════════════════════════════════
 const TX = {
   en: {
+    aiBusy: '⏳ The AI is busy right now. I tried 3 times. Tap “Try again” in a bit (your files are kept).', aiFailed: '⚠️ The AI couldn\'t answer this time. Tap “Try again”.', aiRetry: '🔁 Try again',
     slashCreate: 'Create skill', slashCreateSub: 'Save a command the assistant will remember', slashNone: 'No skill called that. Pick “Create skill” to make one.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ Edit skill', skIntro: 'A <b>skill</b> is a saved command. Give it a name, the words you\'ll say, and what the assistant should do. Later just type <b>/</b> and pick it, or say its words.',
     skName: 'Name', skNamePh: 'e.g. Morning routine', skTrig: 'When I say', skTrigPh: 'e.g. morning routine, good morning (comma between them)',
@@ -108,6 +109,7 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
     whoAmI: 'I\'m the WeeklyQuest assistant 🤖. I work inside this site only: I add and change your tasks, subjects and exams, run the timer, log study time and make study plans. Type <b>help</b> to see examples.',
   },
   ar: {
+    aiBusy: '⏳ الـ AI عليه ضغط دلوقتي، جربت 3 مرات. دوس “جرب تاني” كمان شوية (الملفات محفوظة).', aiFailed: '⚠️ الـ AI مقدرش يرد المرة دي. دوس “جرب تاني”.', aiRetry: '🔁 جرب تاني',
     slashCreate: 'Create skill', slashCreateSub: 'احفظ أمر المساعد يفتكره', slashNone: 'مفيش skill بالاسم ده. اختار “Create skill” عشان تعمل واحد.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ تعديل skill', skIntro: 'الـ <b>skill</b> أمر محفوظ: تديله اسم، والكلام اللي هتقوله، والمساعد يعمل إيه. بعد كده اكتب <b>/</b> واختاره، أو قول كلامه.',
     skName: 'الاسم', skNamePh: 'مثلاً روتين الصبح', skTrig: 'لما أقول', skTrigPh: 'مثلاً روتين الصبح، صباح الخير (افصل بفاصلة)',
@@ -3175,6 +3177,13 @@ function slashWire() {
   inp.addEventListener('blur', () => setTimeout(slashClose, 150));
 }
 
+const transient = e => ['timeout', 'network', 'busy', 'overloaded', 'rate_limit'].includes(e?.kind) || [429, 500, 502, 503, 504].includes(+e?.status)
+  || /high demand|overloaded|unavailable|try again|took too long|timeout/i.test(e?.message || '');
+async function retrySend(text, files) {
+  if (busy) return;
+  pendingFiles.splice(0, pendingFiles.length, ...files);
+  await submit(text);
+}
 async function submit(text) {
   text = (text || '').trim();
   if (busy || filesReading) return;
@@ -3194,10 +3203,20 @@ async function submit(text) {
     // Claude answers when it's switched on; this helper is the fallback
     if (claudeReady()) {
       question = null; queue = [];
-      const res = await claudeTurn(shown, claudeUi(), files.flatMap(f => f.blocks));
+      const blocks = files.flatMap(f => f.blocks);
+      let res = await claudeTurn(shown, claudeUi(), blocks);
+      // Busy / slow / network hiccup: wait a little and try again by itself, twice
+      for (let i = 0; !res.ok && i < 2 && transient(res.error); i++) {
+        const stop = claudeUi().typing();
+        await new Promise(r => setTimeout(r, 2500 + i * 3500));
+        stop();
+        res = await claudeTurn(shown, claudeUi(), blocks);
+      }
       if (res.ok) return;
-      say(`<span class="ai-sub">${esc(claudeText(L, 'fallback', { why: whyText(res.error, L) }))}</span>`);
-      if (!text) return;               // only files: the basic assistant can't read them
+      // Don't hand over to the basic assistant (it can't read files or follow the chat): offer a retry instead
+      console.warn('AI failed:', res.error);
+      say(esc(tr(transient(res.error) ? 'aiBusy' : 'aiFailed')), [{ label: tr('aiRetry'), run: () => retrySend(shown, files) }]);
+      return;
     }
     // Answering a question I asked?
     if (question) {
