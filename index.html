@@ -14,30 +14,30 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=2026-12-20g" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css?v=2026-12-20e" />
   <!-- Version every module so a browser never mixes new HTML with old cached JS.
        Bump the version (?v=) on each release. -->
   <script type="importmap">
 {
     "imports": {
-      "./js/admin.js": "./js/admin.js?v=2026-12-20g",
-      "./js/app.js": "./js/app.js?v=2026-12-20g",
-      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-20g",
-      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-20g",
-      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-20g",
-      "./js/assistant.js": "./js/assistant.js?v=2026-12-20g",
-      "./js/attachments.js": "./js/attachments.js?v=2026-12-20g",
-      "./js/dates.js": "./js/dates.js?v=2026-12-20g",
-      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-20g",
-      "./js/guide.js": "./js/guide.js?v=2026-12-20g",
-      "./js/i18n.js": "./js/i18n.js?v=2026-12-20g",
-      "./js/notify.js": "./js/notify.js?v=2026-12-20g",
-      "./js/partner.js": "./js/partner.js?v=2026-12-20g",
-      "./js/settings.js": "./js/settings.js?v=2026-12-20g",
-      "./js/stats.js": "./js/stats.js?v=2026-12-20g",
-      "./js/store.js": "./js/store.js?v=2026-12-20g",
-      "./js/study.js": "./js/study.js?v=2026-12-20g"
+      "./js/admin.js": "./js/admin.js?v=2026-12-20e",
+      "./js/app.js": "./js/app.js?v=2026-12-20e",
+      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-20e",
+      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-20e",
+      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-20e",
+      "./js/assistant.js": "./js/assistant.js?v=2026-12-20e",
+      "./js/attachments.js": "./js/attachments.js?v=2026-12-20e",
+      "./js/dates.js": "./js/dates.js?v=2026-12-20e",
+      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-20e",
+      "./js/guide.js": "./js/guide.js?v=2026-12-20e",
+      "./js/i18n.js": "./js/i18n.js?v=2026-12-20e",
+      "./js/notify.js": "./js/notify.js?v=2026-12-20e",
+      "./js/partner.js": "./js/partner.js?v=2026-12-20e",
+      "./js/settings.js": "./js/settings.js?v=2026-12-20e",
+      "./js/stats.js": "./js/stats.js?v=2026-12-20e",
+      "./js/store.js": "./js/store.js?v=2026-12-20e",
+      "./js/study.js": "./js/study.js?v=2026-12-20e"
     }
   }
   </script>
@@ -156,11 +156,11 @@
           <button class="theme-btn" id="theme-toggle-btn" data-i18n-title="chooseTheme" title="Change Theme"></button>
           <div id="theme-dropdown" class="theme-dropdown hidden">
             <h4 data-i18n="chooseTheme">🎨 Choose Theme</h4>
-            <div class="theme-option" data-theme="cosmic"><span class="theme-swatch" style="background:#3ecf8e"></span><span class="theme-label">Mint</span></div>
-            <div class="theme-option" data-theme="ember"><span class="theme-swatch" style="background:#f59e0b"></span><span class="theme-label">Amber</span></div>
-            <div class="theme-option" data-theme="ocean"><span class="theme-swatch" style="background:#60a5fa"></span><span class="theme-label">Ocean</span></div>
-            <div class="theme-option" data-theme="rose"><span class="theme-swatch" style="background:#f472b6"></span><span class="theme-label">Rose</span></div>
-            <div class="theme-option" data-theme="matrix"><span class="theme-swatch" style="background:#a78bfa"></span><span class="theme-label">Violet</span></div>
+            <div class="theme-option" data-theme="cosmic"><span class="theme-swatch" style="background:linear-gradient(135deg,#7c3aed,#22d3ee)"></span><span class="theme-label">🌌 Cosmic</span></div>
+            <div class="theme-option" data-theme="ember"><span class="theme-swatch" style="background:linear-gradient(135deg,#ea580c,#fbbf24)"></span><span class="theme-label">🔥 Ember</span></div>
+            <div class="theme-option" data-theme="ocean"><span class="theme-swatch" style="background:linear-gradient(135deg,#0891b2,#34d399)"></span><span class="theme-label">🌊 Ocean</span></div>
+            <div class="theme-option" data-theme="rose"><span class="theme-swatch" style="background:linear-gradient(135deg,#db2777,#fbbf24)"></span><span class="theme-label">🌹 Rose Gold</span></div>
+            <div class="theme-option" data-theme="matrix"><span class="theme-swatch" style="background:linear-gradient(135deg,#16a34a,#86efac)"></span><span class="theme-label">💻 Matrix</span></div>
           </div>
         </div>
         <button class="help-btn" id="help-btn" data-i18n-title="helpTitle" title="How it works">?</button>
