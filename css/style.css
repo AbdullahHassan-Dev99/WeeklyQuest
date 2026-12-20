@@ -2296,3 +2296,8 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .category-add-row #new-category-input { flex: 1 1 auto; width: auto; }
 .category-add-row .color-picker { flex: 0 0 42px; width: 42px; height: 38px; padding: 2px; }
 .modal { max-width: calc(100vw - 24px); }
+/* Modals never scroll sideways; the Subjects window is small */
+.modal { overflow-x: hidden !important; box-sizing: border-box; }
+.modal * { box-sizing: border-box; }
+#category-modal .modal { width: 420px; }
+#category-modal .modal-header h3 { font-size: 0.95rem; }
