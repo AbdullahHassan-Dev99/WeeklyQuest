@@ -2199,64 +2199,89 @@ html[data-theme="cyberpunk"] {
   --prio-low:      #5f8f88;
 }
 
-/* ── Break scene (16s loop): a brown cat paces across under the tree, waiting.
-      An apple falls; the cat picks it up, carries it to the side, sits and eats it,
-      then gets up and waits again. ── */
-.break-scene .brk-apple { animation: brk-apple 16s linear infinite; }
-.break-scene .brk-cat { animation: brk-cat 16s linear infinite; }
-.break-scene .brk-cat-flip { animation: brk-flip 16s steps(1, end) infinite; }
-.break-scene .cat-walk { animation: brk-walk 16s steps(1, end) infinite; }
-.break-scene .cat-sit { animation: brk-sit 16s steps(1, end) infinite; }
-.break-scene .cat-mouth-apple { animation: brk-mouth 16s steps(1, end) infinite; }
-.break-scene .cat-eat-apple { animation: brk-eat 16s steps(1, end) infinite; }
+/* ── Break scene
+   Before the break timer starts: the brown cat paces under the tree, waiting.
+   Once it starts (.brk-live, 14s loop): an apple falls, the cat picks it up,
+   carries it aside, sits and eats it bite by bite, then waits for the next one.
+   Paused timer = paused scene. ── */
+.break-scene .brk-cat      { animation: brk-pace 8s linear infinite; transform: translate(8px, 128px); }
+.break-scene .brk-cat-flip { animation: brk-pace-flip 8s steps(1, end) infinite; }
+.break-scene .brk-apple    { transform: translate(136px, 48px); }
+.break-scene .cat-sit, .break-scene .cat-mouth-apple, .break-scene .cat-eat-apple { opacity: 0; }
 .break-scene .leg-a { animation: brk-leg 0.32s steps(1) infinite; }
 .break-scene .leg-b { animation: brk-leg 0.32s steps(1) infinite reverse; }
+.break-scene .sit-up   { animation: brk-chew 0.6s steps(1) infinite; }
+.break-scene .sit-down { animation: brk-chew 0.6s steps(1) infinite reverse; }
+.break-scene .bite { opacity: 0; }
+
+.brk-live .break-scene .brk-cat      { animation: brk-cat 14s linear infinite; }
+.brk-live .break-scene .brk-cat-flip { animation: brk-flip 14s steps(1, end) infinite; }
+.brk-live .break-scene .brk-apple    { animation: brk-apple 14s linear infinite; }
+.brk-live .break-scene .cat-walk     { animation: brk-walk 14s steps(1, end) infinite; }
+.brk-live .break-scene .cat-sit      { animation: brk-sit 14s steps(1, end) infinite; }
+.brk-live .break-scene .cat-mouth-apple { animation: brk-mouth 14s steps(1, end) infinite; }
+.brk-live .break-scene .cat-eat-apple   { animation: brk-sit 14s steps(1, end) infinite; }
+.brk-live .break-scene .bite-0 { animation: brk-bite0 14s steps(1, end) infinite; }
+.brk-live .break-scene .bite-1 { animation: brk-bite1 14s steps(1, end) infinite; }
+.brk-live .break-scene .bite-2 { animation: brk-bite2 14s steps(1, end) infinite; }
+.brk-live .break-scene .bite-3 { animation: brk-bite3 14s steps(1, end) infinite; }
+.brk-live .break-scene .crumb  { animation: brk-crumb 1.2s steps(3, end) infinite; }
+.brk-live .break-scene .crumb-2 { animation-delay: 0.6s; }
+.brk-paused .break-scene, .brk-paused .break-scene * { animation-play-state: paused !important; }
+
+/* waiting: pace the full width */
+@keyframes brk-pace {
+  0%   { transform: translate(8px, 128px); }
+  50%  { transform: translate(148px, 128px); }
+  100% { transform: translate(8px, 128px); }
+}
+@keyframes brk-pace-flip { 0% { transform: none; } 50% { transform: translate(48px, 0) scale(-1, 1); } }
+
+/* live loop */
 @keyframes brk-apple {
-  0%, 20%  { transform: translate(136px, 48px); opacity: 1; }
-  22%      { transform: translate(137px, 48px); }
-  24%      { transform: translate(135px, 48px); }
-  26%      { transform: translate(137px, 48px); }
-  28%      { transform: translate(136px, 48px); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
-  35%      { transform: translate(136px, 144px); }
-  37%      { transform: translate(136px, 139px); }
-  39%, 42.9% { transform: translate(136px, 144px); opacity: 1; }
-  43%, 99.9% { transform: translate(136px, 144px); opacity: 0; }
-  100%     { transform: translate(136px, 48px); opacity: 0; }
+  0%       { transform: translate(136px, 48px); opacity: 1; }
+  1.5%     { transform: translate(137px, 48px); }
+  3%       { transform: translate(135px, 48px); }
+  4%       { transform: translate(136px, 48px); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  11%      { transform: translate(136px, 144px); }
+  13%      { transform: translate(136px, 139px); }
+  15%, 23.9% { transform: translate(136px, 144px); opacity: 1; }
+  24%, 73.9% { transform: translate(136px, 144px); opacity: 0; }
+  74%, 100% { transform: translate(136px, 48px); opacity: 1; }
 }
 @keyframes brk-cat {
   0%        { transform: translate(8px, 128px); }
-  12%       { transform: translate(148px, 128px); }
-  24%       { transform: translate(8px, 128px); }
-  31%       { transform: translate(60px, 128px); }
-  38%, 43%  { transform: translate(92px, 128px); }
-  55%, 82%  { transform: translate(2px, 128px); }
+  20%, 24%  { transform: translate(92px, 128px); }
+  36%, 72%  { transform: translate(2px, 128px); }
+  88%       { transform: translate(148px, 128px); }
   100%      { transform: translate(8px, 128px); }
 }
 /* facing: right = normal, left = mirrored around the sprite (48 units wide) */
 @keyframes brk-flip {
   0%   { transform: none; }
-  12%  { transform: translate(48px, 0) scale(-1, 1); }
-  24%  { transform: none; }
-  43%  { transform: translate(48px, 0) scale(-1, 1); }
-  82%  { transform: none; }
+  24%  { transform: translate(48px, 0) scale(-1, 1); }
+  74%  { transform: none; }
+  88%  { transform: translate(48px, 0) scale(-1, 1); }
 }
-@keyframes brk-walk  { 0% { opacity: 1; } 55% { opacity: 0; } 80% { opacity: 1; } }
-@keyframes brk-sit   { 0% { opacity: 0; } 55% { opacity: 1; } 80% { opacity: 0; } }
-@keyframes brk-mouth { 0% { opacity: 0; } 43% { opacity: 1; } 55% { opacity: 0; } }
-@keyframes brk-eat {
-  0%   { opacity: 0; transform: translate(48px, 24px) scale(1); }
-  56%  { opacity: 1; transform: translate(48px, 24px) scale(1); }
-  62%  { transform: translate(49px, 26px) scale(0.75); }
-  68%  { transform: translate(50px, 28px) scale(0.5); }
-  74%  { transform: translate(51px, 30px) scale(0.25); }
-  78%  { opacity: 0; }
+@keyframes brk-walk  { 0% { opacity: 1; } 36% { opacity: 0; } 72% { opacity: 1; } }
+@keyframes brk-sit   { 0% { opacity: 0; } 36% { opacity: 1; } 72% { opacity: 0; } }
+@keyframes brk-mouth { 0% { opacity: 0; } 24% { opacity: 1; } 36% { opacity: 0; } }
+@keyframes brk-bite0 { 0% { opacity: 0; } 36% { opacity: 1; } 45% { opacity: 0; } }
+@keyframes brk-bite1 { 0% { opacity: 0; } 45% { opacity: 1; } 54% { opacity: 0; } }
+@keyframes brk-bite2 { 0% { opacity: 0; } 54% { opacity: 1; } 63% { opacity: 0; } }
+@keyframes brk-bite3 { 0% { opacity: 0; } 63% { opacity: 1; } 71% { opacity: 0; } }
+@keyframes brk-crumb {
+  0%   { transform: translate(0, 0); opacity: 1; }
+  33%  { transform: translate(-1px, -2px); opacity: 1; }
+  66%  { transform: translate(-2px, 0); opacity: 0.6; }
+  100% { transform: translate(-2px, 2px); opacity: 0; }
 }
+@keyframes brk-chew { 0% { opacity: 1; } 50% { opacity: 0; } }
 @keyframes brk-leg { 0% { opacity: 1; } 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .break-scene .brk-apple, .break-scene .brk-cat, .break-scene .brk-cat-flip, .break-scene .cat-walk,
-  .break-scene .cat-sit, .break-scene .cat-mouth-apple, .break-scene .cat-eat-apple, .break-scene .leg-a, .break-scene .leg-b { animation: none; }
-  .break-scene .brk-cat { transform: translate(40px, 128px); }
-  .break-scene .cat-walk, .break-scene .cat-mouth-apple, .break-scene .cat-eat-apple { opacity: 0; }
+  .break-scene *, .brk-live .break-scene * { animation: none !important; }
+  .break-scene .brk-cat { transform: translate(40px, 128px) !important; }
+  .break-scene .leg-b { opacity: 0; }
 }
 
 /* Focus length picker */

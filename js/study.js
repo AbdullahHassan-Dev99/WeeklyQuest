@@ -381,8 +381,9 @@ function catRects(rows, coat, y0) {
 }
 
 const APPLE_PX = '<rect x="0" y="2" width="8" height="6" fill="#e05068"/><rect x="2" y="0" width="2" height="2" fill="#5d3a1a"/><rect x="4" y="0" width="3" height="2" fill="#38b764"/>';
-// Sitting pose, facing right (12 x 8, same baseline as the walking pose)
-const CAT_SIT = [
+// Sitting poses, facing right (12 x 8, same baseline as the walking pose).
+// Eating: the head dips down to the apple (eyes closed, happy) and back up, chewing.
+const CAT_SIT_UP = [
   '........d.d.',
   '.......dbdb.',
   '.......bebe.',
@@ -392,14 +393,38 @@ const CAT_SIT = [
   'b...bbbbbbb.',
   '.bbbbbbbbbb.',
 ];
+const CAT_SIT_DOWN = [
+  '............',
+  '.........d.d',
+  '........dbdb',
+  '........bdbd',
+  '.d....bbbbbn',
+  'b....bbdbbl.',
+  'b...bbbbbbb.',
+  '.bbbbbbbbbb.',
+];
+// Apple being eaten, in bites (8 x 8 units)
+const APPLE_BITES = [
+  '<rect x="0" y="2" width="8" height="6" fill="#e05068"/><rect x="2" y="0" width="2" height="2" fill="#5d3a1a"/><rect x="4" y="0" width="3" height="2" fill="#38b764"/>',
+  '<rect x="0" y="2" width="6" height="6" fill="#e05068"/><rect x="6" y="4" width="2" height="4" fill="#e05068"/><rect x="6" y="3" width="1" height="1" fill="#f4e3b5"/><rect x="2" y="0" width="2" height="2" fill="#5d3a1a"/>',
+  '<rect x="0" y="2" width="4" height="6" fill="#e05068"/><rect x="4" y="3" width="2" height="4" fill="#f4e3b5"/><rect x="2" y="0" width="2" height="2" fill="#5d3a1a"/>',
+  '<rect x="2" y="2" width="2" height="6" fill="#f4e3b5"/><rect x="1" y="7" width="4" height="1" fill="#f4e3b5"/><rect x="2" y="0" width="2" height="2" fill="#5d3a1a"/>',
+];
 function catSpriteInner(coat) {
   return `<g class="cat-walk">${catRects(CAT_ROWS, coat, 0)}
       <g class="leg-a">${catRects(CAT_LEGS[0], coat, 7)}</g>
       <g class="leg-b">${catRects(CAT_LEGS[1], coat, 7)}</g>
     </g>
-    <g class="cat-sit">${catRects(CAT_SIT, coat, 0)}</g>
+    <g class="cat-sit">
+      <g class="sit-up">${catRects(CAT_SIT_UP, coat, 0)}</g>
+      <g class="sit-down">${catRects(CAT_SIT_DOWN, coat, 0)}</g>
+    </g>
     <g class="cat-mouth-apple"><g transform="translate(44, 16) scale(0.75)">${APPLE_PX}</g></g>
-    <g class="cat-eat-apple">${APPLE_PX}</g>`;
+    <g class="cat-eat-apple" transform="translate(48, 24)">
+      ${APPLE_BITES.map((b, i) => `<g class="bite bite-${i}">${b}</g>`).join('')}
+      <rect class="crumb crumb-1" x="2" y="-3" width="1" height="1" fill="#e05068"/>
+      <rect class="crumb crumb-2" x="7" y="-2" width="1" height="1" fill="#f4e3b5"/>
+    </g>`;
 }
 
 function breakSceneSVG(coat) {
@@ -486,7 +511,11 @@ function renderTree(msLeft, total) {
       stage.dataset.scene = timer.mode;
       stage.innerHTML = breakSceneSVG(CAT_COAT);
     }
+    // While the break timer runs, apples fall and the cat eats them; before that it just paces and waits
+    stage.classList.toggle('brk-live', timer.status !== 'idle');
+    stage.classList.toggle('brk-paused', timer.status === 'paused');
   } else {
+    stage.classList.remove('brk-live', 'brk-paused');
     stage.dataset.scene = '';
     stage.innerHTML = treeSVG(p);
   }
