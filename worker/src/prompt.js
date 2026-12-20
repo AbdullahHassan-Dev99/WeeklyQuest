@@ -221,7 +221,7 @@ export const TOOLS = [
         daily_goal_hours: { type: 'number', minimum: 0, maximum: 16 },
         week_start: { type: 'string', enum: ['saturday', 'sunday', 'monday'] },
         default_view: { type: 'string', enum: ['table', 'week', 'timetable'] },
-        theme: { type: 'string', enum: ['eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'apothecary', 'ember', 'ocean', 'rose', 'matrix'] },
+        theme: { type: 'string', enum: ['eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'apothecary', 'cyberpunk', 'ember', 'ocean', 'rose', 'matrix'] },
         language: { type: 'string', enum: ['ar', 'en'], description: 'The app\'s interface language' },
       },
       additionalProperties: false,

@@ -2170,3 +2170,31 @@ html[data-theme="apothecary"] {
   --prio-medium:   #be97df;
   --prio-low:      #36946f;
 }
+
+/* ─── THEME: Cyberpunk — #000000 #9E0030 #6E031F #C2B800 #139386 ─── */
+html[data-theme="cyberpunk"] {
+  --bg-base:      #000000;
+  --bg-surface:   #0e0a0c;
+  --bg-elevated:  #2a0610;
+  --glass-bg:     #0e0a0c;
+  --glass-border: #6e031f;
+  --accent:       #9e0030;
+  --accent-light: #e0245e;
+  --accent-glow:  transparent;
+  --neon-cyan:    #139386;
+  --neon-pink:    #e0245e;
+  --neon-gold:    #c2b800;
+  --neon-green:   #139386;
+  --neon-red:     #e0245e;
+  --neon-orange:  #c2b800;
+  --logo-grad:    none;
+  --btn-grad:     #9e0030;
+  --text-primary:   #f2efe6;
+  --text-secondary: #b9b3a0;
+  --text-muted:     #7d776a;
+  --px-ink:       #6e031f;
+  --prio-critical: #e0245e;
+  --prio-high:     #c2b800;
+  --prio-medium:   #139386;
+  --prio-low:      #5f8f88;
+}
