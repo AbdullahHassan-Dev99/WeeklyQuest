@@ -2306,3 +2306,8 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .user-dropdown { min-width: 260px; max-width: min(340px, calc(100vw - 20px)); overflow: hidden; }
 .dropdown-name, .dropdown-email { overflow-wrap: anywhere; word-break: break-word; white-space: normal; max-width: 100%; }
 .dropdown-email { font-size: 0.75rem !important; }
+
+/* AI button: just the robot, no box behind it */
+.ai-fab { background: transparent !important; border: 0 !important; box-shadow: none !important; font-size: 2.6rem !important; filter: drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
+.ai-fab:hover { transform: scale(1.12); }
+@media (max-width: 768px) { .ai-fab { font-size: 2.2rem !important; } }
