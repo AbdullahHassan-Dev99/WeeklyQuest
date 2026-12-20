@@ -9,7 +9,8 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/compl
 // Tried in order if a model id is not available to the key
 // Fastest first: Flash-Lite answers in a couple of seconds; the bigger Flash models are the backup
 const DEFAULT_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
-const ATTEMPT_MS = 70_000;      // give up on one model after this and try the next (long PDFs take a while)
+const FIRST_MS = 15_000;        // no first word from a model by then → it's stuck/overloaded, try the next one
+const ATTEMPT_MS = 120_000;     // once it's writing, let it finish (long PDFs take a while)
 const TOTAL_MS = 140_000;       // the site waits 150s
 
 export class ProviderError extends Error {
@@ -100,25 +101,65 @@ export function fromOpenAI(data) {
   return { content, stop_reason, usage: data?.usage || {} };
 }
 
+/** Reads Gemini's streamed answer (OpenAI-style SSE) back into one normal response. */
+async function readStream(r, onFirst) {
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', text = '', finish = null, usage = {}, first = false;
+  const calls = [];
+  const take = line => {
+    if (!line.startsWith('data:')) return;
+    const d = line.slice(5).trim();
+    if (!d || d === '[DONE]') return;
+    let j; try { j = JSON.parse(d); } catch (e) { return; }
+    if (j.error) throw Object.assign(new Error(j.error.message || 'stream error'), { streamError: j.error });
+    if (j.usage) usage = j.usage;
+    const ch = j.choices?.[0]; if (!ch) return;
+    if (!first) { first = true; onFirst(); }
+    const dl = ch.delta || {};
+    if (typeof dl.content === 'string') text += dl.content;
+    for (const tc of dl.tool_calls || []) {
+      const i = tc.index ?? calls.length;
+      const c = calls[i] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
+      if (tc.id) c.id = tc.id;
+      if (tc.function?.name) c.function.name += tc.function.name;
+      if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
+      if (tc.extra_content) c.extra_content = { ...(c.extra_content || {}), ...tc.extra_content, google: { ...(c.extra_content?.google || {}), ...(tc.extra_content.google || {}) } };
+    }
+    if (ch.finish_reason) finish = ch.finish_reason;
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let k;
+    while ((k = buf.indexOf('\n')) >= 0) { take(buf.slice(0, k).replace(/\r$/, '')); buf = buf.slice(k + 1); }
+  }
+  if (buf) take(buf.trim());
+  return { choices: [{ message: { content: text, tool_calls: calls.filter(Boolean) }, finish_reason: finish }], usage };
+}
+
 export async function askGemini(env, messages) {
   const models = [env.GEMINI_MODEL, ...DEFAULT_MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
-  const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: 24000, reasoning_effort: env.GEMINI_EFFORT || 'low' };
+  const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: 24000, reasoning_effort: env.GEMINI_EFFORT || 'low', stream: true, stream_options: { include_usage: true } };
   let last;
   const started = Date.now();
   // Two passes over the models: a model that was busy (503/429) a moment ago often answers on the second try.
-  // A model that timed out isn't tried again (the answer is long; another try would time out too).
-  const slow = new Set();
+  // A model that got stuck isn't tried again.
+  const skip = new Set();
   const queue = [...models, ...models];
   for (let qi = 0; qi < queue.length; qi++) {
     const model = queue[qi];
-    if (slow.has(model)) continue;
-    if (qi === models.length) await new Promise(r => setTimeout(r, 1500));   // short pause before the second pass
+    if (skip.has(model)) continue;
+    if (qi === models.length) await new Promise(r => setTimeout(r, 1000));   // short pause before the second pass
     const left = TOTAL_MS - (Date.now() - started);
     if (left < 5_000) break;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), Math.min(ATTEMPT_MS, left));
-    let r, text;
+    let why = 'stuck';
+    let timer = setTimeout(() => ctrl.abort(), Math.min(FIRST_MS, left));
+    const writing = () => { clearTimeout(timer); why = 'slow'; timer = setTimeout(() => ctrl.abort(), Math.max(1000, Math.min(ATTEMPT_MS, TOTAL_MS - (Date.now() - started)))); };
     const t0 = Date.now();
+    let r;
     try {
       r = await fetch(BASE, {
         method: 'POST',
@@ -126,26 +167,35 @@ export async function askGemini(env, messages) {
         body: JSON.stringify({ ...body, model }),
         signal: ctrl.signal,
       });
-      text = await r.text();
+      if (r.ok) {
+        const data = await readStream(r, writing);
+        clearTimeout(timer);
+        console.log('gemini', model, 200, Date.now() - t0, 'ms');
+        return { model, ...fromOpenAI(data) };
+      }
     } catch (e) {
       clearTimeout(timer);
-      console.log('gemini', model, 'failed after', Date.now() - t0, 'ms:', ctrl.signal.aborted ? 'timeout' : e.message);
-      if (ctrl.signal.aborted) slow.add(model);
+      console.log('gemini', model, 'failed after', Date.now() - t0, 'ms:', ctrl.signal.aborted ? why : e.message);
+      if (e.streamError) {             // the model failed while writing (e.g. overloaded mid-answer)
+        last = new ProviderError(e.streamError.code || 503, `${model}: ${String(e.streamError.message || 'error').slice(0, 380)}`, e.streamError.status || null);
+        continue;
+      }
+      skip.add(model);
       last = new ProviderError(504, ctrl.signal.aborted ? `Gemini (${model}) took too long to answer.` : `Could not reach Gemini: ${e.message}`, 'timeout');
-      continue;                                   // try the next (often faster) model
+      continue;                                   // try the next model
     }
     clearTimeout(timer);
+    const text = await r.text().catch(() => '');
     console.log('gemini', model, r.status, Date.now() - t0, 'ms');
     let data = null;
     try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
-    if (r.ok) return { model, ...fromOpenAI(data) };
     const err = (Array.isArray(data) ? data[0] : data)?.error || {};
     last = new ProviderError(r.status, `${model}: ${String(err.message || text || `HTTP ${r.status}`).slice(0, 380)}`, err.status || null);
     // A model the key can't use, that is overloaded, or out of free quota: try the next one. Anything else: stop.
-    const tryNext = r.status === 404 || r.status === 503 || r.status === 500 || r.status === 429   // 429: busy or this model's free quota is used up; others have their own
+    const tryNext = r.status === 404 || r.status === 503 || r.status === 500 || r.status === 429
       || (r.status === 400 && /model/i.test(last.message) && /not found|not supported|unknown/i.test(last.message));
     if (!tryNext) break;
-    if (r.status === 404 || r.status === 400) slow.add(model);   // not available to this key: skip it next pass
+    if (r.status === 404 || r.status === 400) skip.add(model);   // not available to this key: skip it next pass
   }
   throw last;
 }
