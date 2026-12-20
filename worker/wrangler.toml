@@ -12,8 +12,8 @@ FIREBASE_PROJECT_ID = "weekly-quest-ee4d2"
 ALLOWED_ORIGINS = "https://abdullahhassan-dev99.github.io"
 # Which AI answers: "gemini" (Google, free tier) or "claude" (paid Anthropic key)
 PROVIDER = "gemini"
-# Gemini model (leave as is; if it isn't available the worker tries newer/older Flash models)
-GEMINI_MODEL = "gemini-3.8-flash"
+# Gemini model. Flash-Lite is the fastest; if it is busy or unavailable the worker tries other Flash models
+GEMINI_MODEL = "gemini-flash-lite-latest"
 # Claude model and effort (low is fastest and cheapest; medium/high think more)
 MODEL = "claude-opus-5-5"
 EFFORT = "low"
