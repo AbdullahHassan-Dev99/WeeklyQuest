@@ -126,8 +126,8 @@ export async function askGemini(env, messages) {
     if (r.ok) return { model, ...fromOpenAI(data) };
     const err = (Array.isArray(data) ? data[0] : data)?.error || {};
     last = new ProviderError(r.status, `${model}: ${String(err.message || text || `HTTP ${r.status}`).slice(0, 380)}`, err.status || null);
-    // A model the key can't use or that is overloaded: try the next one. Anything else: stop.
-    const tryNext = r.status === 404 || r.status === 503 || r.status === 500
+    // A model the key can't use, that is overloaded, or out of free quota: try the next one. Anything else: stop.
+    const tryNext = r.status === 404 || r.status === 503 || r.status === 500 || r.status === 429   // 429: busy or this model's free quota is used up; others have their own
       || (r.status === 400 && /model/i.test(last.message) && /not found|not supported|unknown/i.test(last.message));
     if (!tryNext) break;
   }
