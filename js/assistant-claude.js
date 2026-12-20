@@ -11,6 +11,8 @@ import { getLang } from './i18n.js';
 import { toISODate, todayISO, addDays, daysUntil, parseISODate, startOfWeek } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { toContent } from './ai-files.js';
+import { makePdf, downloadUrl } from './ai-pdf.js';
+let made = [];                       // PDFs made during the current turn
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
@@ -102,6 +104,9 @@ const idOf = (kind, ref) => {
   return r.startsWith(kind) && ids.toId.has(r) ? ids.toId.get(r) : null;
 };
 
+function pdfLinks() {
+  return made.map(f => `<a class="ai-pdf-link" dir="ltr" href="${f.url}" download="${esc(f.name)}">⬇️ ${esc(f.name)} <small>(${f.pages} ${f.pages === 1 ? 'page' : 'pages'})</small></a>`).join('');
+}
 export function resetClaude() { convo = []; ids = newIds(); carry = ''; note = ''; }
 
 /** Restart a long chat, carrying a short recap of its last messages. */
@@ -133,6 +138,7 @@ export async function claudeTurn(text, ui, files = []) {
   convo.push({ role: 'user', content: [...extra, { type: 'text', text: appState() }, ...fileBlocks, { type: 'text', text: said }] });
   const undo = [];
   let ran = 0;
+  made = [];
   const stopTyping = ui.typing();
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -155,7 +161,7 @@ export async function claudeTurn(text, ui, files = []) {
       }
       let out = content.filter(b => b.type === 'text').map(b => b.text).join('\n\n').trim();
       if (res.stop_reason === 'max_tokens') out += out ? ' …' : '…';
-      ui.reply(out ? md(out) : esc(claudeText(L, ran ? 'doneNoText' : 'empty')), undoButtons(undo, L));
+      ui.reply((out ? md(out) : esc(claudeText(L, ran ? 'doneNoText' : 'empty'))) + pdfLinks(), undoButtons(undo, L));
       return { ok: true };
     }
     ui.reply(esc(claudeText(L, 'tooManySteps')), undoButtons(undo, L));
@@ -164,7 +170,7 @@ export async function claudeTurn(text, ui, files = []) {
     convo.length = base;               // forget the unfinished turn
     if (error?.kind === 'too_long') resetClaude();
     if (ran) {                         // things already changed: don't run it again with the basic assistant
-      ui.reply(esc(claudeText(L, 'halfDone', { why: whyText(error, L) })), undoButtons(undo, L));
+      ui.reply(esc(claudeText(L, 'halfDone', { why: whyText(error, L) })) + pdfLinks(), undoButtons(undo, L));
       return { ok: true };
     }
     return { ok: false, error };
@@ -173,6 +179,10 @@ export async function claudeTurn(text, ui, files = []) {
     lastAt = Date.now();
     // Pictures are big: after this turn, keep only a note that one was sent
     if (convo[base]) convo[base].content = convo[base].content.map(b => b.type === 'image' ? { type: 'text', text: '[an image the user sent earlier]' } : b);
+    // A PDF's full text is big too: keep its title and a short start
+    for (const m of convo.slice(base)) for (const b of m.content) {
+      if (b.type === 'tool_use' && b.name === 'make_pdf' && b.input?.content?.length > 1500) b.input = { ...b.input, content: b.input.content.slice(0, 1200) + '\n…[rest of the PDF text omitted]' };
+    }
   }
 }
 
@@ -688,6 +698,17 @@ const TOOLS = {
     await saveSkills(list);
     undo.push(() => saveSkills(before));
     return msg;
+  },
+
+  async make_pdf(a) {
+    const content = String(a.content || '').trim();
+    if (content.length < 20) throw new ToolError('content is empty: write the full document text in content.');
+    let f;
+    try { f = await makePdf({ title: String(a.title || 'Document').slice(0, 120), filename: a.filename, content: content.slice(0, 200000), dir: a.direction }); }
+    catch (e) { console.error('pdf', e); throw new ToolError('Could not build the PDF in the browser (' + (e?.message || e) + '). Tell the user, and offer the text in the chat instead.'); }
+    made.push(f);
+    downloadUrl(f.url, f.name);
+    return `PDF made and downloaded: ${f.name} (${f.pages} pages). A download button is shown under your reply. Don't paste the PDF text in the chat; just say in a line or two what's in it.`;
   },
 
   open_page(a) {

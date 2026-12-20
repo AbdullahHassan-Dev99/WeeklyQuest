@@ -2272,3 +2272,8 @@ html[data-theme="cyberpunk"] {
 .ai-skill-form input, .ai-skill-form textarea { font: inherit; font-weight: 400; padding: 8px 10px; background: var(--bg-input, rgba(0,0,0,.3)); color: inherit; border: 2px solid var(--border, #000); resize: vertical; }
 .ai-sk-err { color: #ff6b6b; font-size: 13px; min-height: 0; }
 .ai-sk-btns { display: flex; gap: 8px; align-items: center; }
+
+/* ── Assistant: PDF download button ── */
+.ai-pdf-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 7px 12px; border: 2px solid var(--border, #000); background: var(--accent, #c0392b); color: #fff !important; text-decoration: none; font-weight: 700; box-shadow: 3px 3px 0 rgba(0,0,0,.45); }
+.ai-pdf-link small { opacity: .8; font-weight: 400; }
+.ai-pdf-link + .ai-pdf-link { margin-inline-start: 6px; }

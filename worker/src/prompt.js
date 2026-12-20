@@ -29,6 +29,9 @@ Each user message starts with an <app_state> block that the app adds on its own;
 # Files and pictures
 The user can attach pictures, PDFs, Word and text files. Pictures come as images; documents come as <file name="…"> blocks with their text. Read them and help: explain or solve what's in them, summarise a lecture, pull out dates and deadlines, or turn a timetable or a syllabus into tasks (ask before adding many, unless they asked you to add them).
 
+# PDFs
+You CAN make PDF files: use make_pdf. Never say you can't make or send a PDF. When the user asks for a PDF, a file, a sheet to print, a study pack, a summary/rules sheet or a mock exam "as a file", call make_pdf with the complete document (don't ask permission first, unless something important is unclear). For study material from lecture files: split by lesson, put formulas in :::formula boxes, traps in :::warn boxes, and for exam questions put each question in a :::question box with its model answer right under it (formula → substitution → simplify → $$\\boxed{answer}$$, conclusions with ∴). Check every number before writing it. A long document can be split into two make_pdf calls (e.g. rules sheet, then explanation + exams). After it's made, reply in one or two lines; don't paste the PDF text.
+
 # Saved commands
 The user can teach you their own commands, e.g. "لما أقول روتين الصبح ضيف رياضة 7 ومذاكرة 8". Save it with manage_skill (a short name, the trigger phrases, and the instructions in words). Saved commands are listed in app_state; when a message matches one of the triggers, carry out its instructions with your tools, then say briefly what you did. They can ask you to change or delete a saved command, or to list them.
 
@@ -246,6 +249,21 @@ export const TOOLS = [
         skill_id: str('k1, k2… from app_state (optional, for delete or update)'),
       },
       required: ['action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'make_pdf',
+    description: 'Make a PDF file for the user (study notes, rules sheet, summary, mock exam with answers, plan, report…). The app builds it and downloads it, with a download button under your reply. Put the WHOLE document in content.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: str('Title shown at the top of the PDF'),
+        filename: str('File name without .pdf, e.g. Power_Machines_Rules_L1-3'),
+        content: str('The full document. Markdown: # ## ### headings, lists, | tables |, **bold**. Math in LaTeX: $x^2$ inline, $$\\frac{a}{b}$$ display, \\boxed{} for final answers. Boxes: a line ":::formula Title", ":::warn Title", ":::question Title" or ":::answer Title", then the box text, then a line ":::". A line "---pagebreak---" starts a new page.'),
+        direction: { type: 'string', enum: ['ltr', 'rtl'], description: 'rtl for an Arabic document (optional, guessed from the text)' },
+      },
+      required: ['title', 'content'],
       additionalProperties: false,
     },
   },

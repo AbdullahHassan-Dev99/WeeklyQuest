@@ -9,8 +9,8 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/compl
 // Tried in order if a model id is not available to the key
 // Fastest first: Flash-Lite answers in a couple of seconds; the bigger Flash models are the backup
 const DEFAULT_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
-const ATTEMPT_MS = 20_000;      // give up on one model after this and try the next
-const TOTAL_MS = 120_000;       // the site waits 150s
+const ATTEMPT_MS = 70_000;      // give up on one model after this and try the next (long PDFs take a while)
+const TOTAL_MS = 140_000;       // the site waits 150s
 
 export class ProviderError extends Error {
   constructor(status, message, kind = null) { super(message); this.status = status; this.kind = kind; }
@@ -102,7 +102,7 @@ export function fromOpenAI(data) {
 
 export async function askGemini(env, messages) {
   const models = [env.GEMINI_MODEL, ...DEFAULT_MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
-  const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: 8192, reasoning_effort: env.GEMINI_EFFORT || 'low' };
+  const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: 24000, reasoning_effort: env.GEMINI_EFFORT || 'low' };
   let last;
   const started = Date.now();
   for (const model of models) {
