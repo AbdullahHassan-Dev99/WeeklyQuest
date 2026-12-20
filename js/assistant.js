@@ -3252,9 +3252,9 @@ function showHistory() {
 }
 
 // ── Voice ─────────────────────────────────────────────
-let micLang = (() => { try { return localStorage.getItem('wq_mic_lang') || ''; } catch (e) { return ''; } })();
+let micLang = (() => { try { return localStorage.getItem('wq_mic_lang2') || ''; } catch (e) { return ''; } })();
 let replyAloud = false;            // the last message was spoken → read the answer out loud
-function micLangNow() { return micLang || (L === 'ar' ? 'ar' : 'en'); }
+function micLangNow() { return micLang || 'ar'; }     // Arabic by default; the ع / EN button switches
 function paintMic() {
   $('ai-mic-lang').textContent = micLangNow() === 'ar' ? 'ع' : 'EN';
   $('ai-mic').classList.toggle('is-on', isListening());
@@ -3453,7 +3453,7 @@ export function initAssistant() {
   $('ai-clear').addEventListener('click', newChat);
   $('ai-history').addEventListener('click', showHistory);
   $('ai-mic').addEventListener('click', toggleMic);
-  $('ai-mic-lang').addEventListener('click', () => { micLang = micLangNow() === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('wq_mic_lang', micLang); } catch (e) {} paintMic(); });
+  $('ai-mic-lang').addEventListener('click', () => { micLang = micLangNow() === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('wq_mic_lang2', micLang); } catch (e) {} paintMic(); $('ai-input').placeholder = micLang === 'ar' ? '🎤 عربي' : '🎤 English'; setTimeout(() => { if (!isListening()) $('ai-input').placeholder = tr('ph'); }, 1500); });
   if (!canListen) { $('ai-mic').classList.add('hidden'); $('ai-mic-lang').classList.add('hidden'); }
   paintMic();
   $('ai-form').addEventListener('submit', e => {
