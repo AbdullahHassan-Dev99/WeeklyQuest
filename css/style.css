@@ -2141,3 +2141,31 @@ html[data-theme="academia"] {
   --prio-medium:   #829ea2;
   --prio-low:      #445257;
 }
+
+/* ─── THEME: Abyss — deep-sea teal: #2c4446 #7ea3a9 #557779 #343d3c #010101 ─── */
+html[data-theme="abyss"] {
+  --bg-base:      #070a0a;
+  --bg-surface:   #141c1c;
+  --bg-elevated:  #2c4446;
+  --glass-bg:     #141c1c;
+  --glass-border: #010101;
+  --accent:       #557779;
+  --accent-light: #7ea3a9;
+  --accent-glow:  transparent;
+  --neon-cyan:    #9fd0d8;
+  --neon-pink:    #7ea3a9;
+  --neon-gold:    #9fd0d8;
+  --neon-green:   #8cc0b4;
+  --neon-red:     #c46a6a;
+  --neon-orange:  #a88f74;
+  --logo-grad:    none;
+  --btn-grad:     #557779;
+  --text-primary:   #e3eeef;
+  --text-secondary: #a8c2c5;
+  --text-muted:     #6f8a8c;
+  --px-ink:       #010101;
+  --prio-critical: #c46a6a;
+  --prio-high:     #a88f74;
+  --prio-medium:   #7ea3a9;
+  --prio-low:      #557779;
+}
