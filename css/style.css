@@ -948,7 +948,7 @@ body {
   color: var(--text-secondary); border-bottom: 1px solid var(--glass-border);
   background: rgba(255,255,255,0.025);
 }
-.tt-half.is-current .tt-half-head { color: var(--accent-light); }
+/* both halves use the same color */
 .time-row.is-now .time-label { color: var(--accent-light); }
 @media (min-width: 1100px) {
   .timetable-grid { grid-template-columns: 1fr 1fr; }
