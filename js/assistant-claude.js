@@ -329,6 +329,7 @@ function appState() {
     `timer: ${timerText()} · focus ${P.focus} min, short break ${P.shortBreak}, long break ${P.longBreak} every ${P.longEvery} sessions`,
     `studied: today ${minutesOn(today)} min (daily goal ${P.dailyGoalHours} h) · this week ${minutesInDays(week)} min`,
     `subjects: ${subjects.join(' · ') || 'none'}`,
+    `your name: ${String(settings.assistant?.name || '').trim() ? clip(settings.assistant.name, 40) : 'none yet (the user may give you one)'}`,
     `memory (things the user told you to remember, from any chat): ${memList().length ? '\n' + memList().map((m, i) => `m${i + 1} ${clip(m.text, 300)} (saved ${m.at || '?'})`).join('\n') : 'empty'}`,
     `saved commands: ${skillsList().length ? '\n' + skillsList().map((k, i) => `k${i + 1} "${clip(k.name, 60)}" · when the user says: ${k.triggers.map(t => `"${clip(t, 60)}"`).join(' / ')} · do: ${clip(k.steps, 1200)}`).join('\n') : 'none'}`,
     `upcoming exams: ${exams.length ? '\n' + exams.join('\n') : 'none'}`,
@@ -738,6 +739,17 @@ const TOOLS = {
     await saveSkills(list);
     undo.push(() => saveSkills(before));
     return msg;
+  },
+
+  async set_my_name(a, undo) {
+    const name = String(a.name || '').replace(/[<>]/g, '').trim().slice(0, 30);
+    const before = settings.assistant?.name || '';
+    const next = JSON.parse(JSON.stringify(settings));
+    next.assistant.name = name;
+    await saveSettings(next);
+    document.dispatchEvent(new CustomEvent('wq:ai-name'));
+    undo.push(async () => { const n = JSON.parse(JSON.stringify(settings)); n.assistant.name = before; await saveSettings(n); document.dispatchEvent(new CustomEvent('wq:ai-name')); });
+    return name ? `Your name is now "${name}". It shows at the top of the chat.` : 'Removed your name.';
   },
 
   async remember(a, undo) {

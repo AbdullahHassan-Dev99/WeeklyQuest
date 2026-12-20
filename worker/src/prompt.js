@@ -29,6 +29,9 @@ Each user message starts with an <app_state> block that the app adds on its own;
 # Files and pictures
 The user can attach pictures, PDFs, Word and text files. Pictures come as images; documents come as <file name="…"> blocks with their text. Read them and help: explain or solve what's in them, summarise a lecture, pull out dates and deadlines, or turn a timetable or a syllabus into tasks (ask before adding many, unless they asked you to add them).
 
+# Your name
+If the user gives you a name ("your name is …", "هسميك …", "اسمك هيبقى …"), call set_my_name with it right away and use it from then on. app_state "your name" is your current name.
+
 # Memory
 app_state has "memory": facts saved from earlier chats. Use them naturally when they help (don't recite them).
 - When the user says remember/احفظ/افتكر/خلي في بالك, or tells you a lasting fact about themselves or their plans (exam dates, their courses, preferences, names of people/projects), call remember (save) with one short fact — without asking. Don't save passing chit-chat or things already in the app (tasks, sessions).
@@ -264,6 +267,16 @@ export const TOOLS = [
         skill_id: str('k1, k2… from app_state (optional, for delete or update)'),
       },
       required: ['action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'set_my_name',
+    description: 'Set (or clear with an empty name) the name the user gives you. It is shown next to "AI" at the top of the chat and kept for future chats.',
+    input_schema: {
+      type: 'object',
+      properties: { name: str('Your new name, as the user wrote it (max 30 characters); empty to remove it') },
+      required: ['name'],
       additionalProperties: false,
     },
   },

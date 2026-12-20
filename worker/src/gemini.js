@@ -21,7 +21,7 @@ export class ProviderError extends Error {
 export const GEMINI_SYSTEM = SYSTEM
   .replace('You are Claude, made by Anthropic, built into WeeklyQuest', 'You are the WeeklyQuest assistant, an AI built into WeeklyQuest')
   .replace("You're Claude, not a scripted bot.", "You're a real assistant, not a scripted bot.")
-  + '\n\nYour name is the WeeklyQuest assistant. Don\'t bring up which company or model powers you. If the user asks, say you\'re the app\'s AI assistant and that the technical details aren\'t shared here; never claim to be a different AI or to be human.';
+  + '\n\nYou are the WeeklyQuest assistant; if app_state gives you a name ("your name"), that is your name. Don\'t bring up which company or model powers you. If the user asks, say you\'re the app\'s AI assistant and that the technical details aren\'t shared here; never claim to be a different AI or to be human.';
 
 // Gemini accepts a subset of JSON Schema in function parameters
 const SCHEMA_KEYS = new Set(['type', 'description', 'enum', 'properties', 'required', 'items', 'nullable', 'format', 'minimum', 'maximum', 'minItems', 'maxItems', 'anyOf']);

@@ -3383,9 +3383,14 @@ function claudeUi() {
   };
 }
 
+function paintTitle() {
+  const nm = String(settings.assistant?.name || '').trim();
+  $('ai-title').textContent = claudeReady() ? (nm ? `✨ AI · ${nm}` : '✨ AI') : '🤖 ' + tr('title');
+}
+document.addEventListener('wq:ai-name', () => paintTitle());
 function applyUiText() {
   L = getLang() === 'ar' ? 'ar' : 'en';
-  $('ai-title').textContent = claudeReady() ? '✨ AI' : '🤖 ' + tr('title');
+  paintTitle();
   $('ai-input').placeholder = tr('ph');
   $('ai-send').title = tr('send');
   $('ai-clear').title = tr('newChat');
