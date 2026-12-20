@@ -1849,7 +1849,7 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
   --px-shadow: 4px 4px 0 var(--px-ink);
   --px-shadow-sm: 3px 3px 0 var(--px-ink);
   --pixel-font: 'Press Start 2P', 'Cairo', monospace;
-  --body-font:  'Pixelify Sans', 'Cairo', system-ui, sans-serif;
+  --body-font:  'Outfit', 'Cairo', system-ui, sans-serif;   /* clear text; the pixel font is only for the logo and big titles */
   --glass-blur: 0px;
   --prio-critical: #e05068;
   --prio-high:     #ef7d57;
@@ -1866,7 +1866,7 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
 
 body {
   font-family: var(--body-font);
-  font-size: 17px;
+  font-size: 16px;
   background-color: var(--bg-base);
   /* faint pixel grid */
   background-image:
@@ -1877,16 +1877,16 @@ body {
 [dir="rtl"] body { font-family: var(--body-font); }
 
 /* Pixel headings */
-.panel-title, .logo-text, .topbar-brand, .form-title, .section-heading,
-.wcard-header h3, .fold > summary, .exams-fold > summary, .modal-header h3,
-.timer-time, .stat-value, .streak-num, .level-badge {
+.panel-title, .logo-text, .topbar-brand, .timer-time {
   font-family: var(--pixel-font) !important;
   letter-spacing: 0 !important;
   font-weight: 400 !important;
 }
 .panel-title { font-size: 1.25rem; line-height: 1.5; }
-.form-title { font-size: 0.95rem; line-height: 1.6; }
-.wcard-header h3, .modal-header h3, .section-heading, .fold > summary { font-size: 0.78rem; line-height: 1.6; }
+.form-title, .section-heading, .wcard-header h3, .fold > summary, .exams-fold > summary, .modal-header h3,
+.stat-value, .streak-num, .level-badge { font-family: var(--body-font) !important; font-weight: 700 !important; letter-spacing: 0.01em; }
+.form-title { font-size: 1.1rem; }
+.wcard-header h3, .modal-header h3, .section-heading, .fold > summary { font-size: 1rem; line-height: 1.4; }
 .timer-time { font-size: clamp(2rem, 7vw, 3.2rem); line-height: 1.2; }
 .panel-sub, .panel-date { font-family: var(--body-font); }
 
@@ -1977,7 +1977,7 @@ body {
 .schedule-table td { border-bottom: 2px solid rgba(11,12,20,0.6) !important; }
 
 /* Hourly view */
-.tt-half-head { font-family: var(--pixel-font); font-size: 0.62rem; line-height: 1.6; background: var(--bg-elevated) !important; border-bottom: 3px solid var(--px-ink) !important; }
+.tt-half-head { font-family: var(--body-font); font-weight: 700; font-size: 0.9rem; line-height: 1.6; background: var(--bg-elevated) !important; border-bottom: 3px solid var(--px-ink) !important; }
 .time-label { font-family: var(--body-font) !important; font-size: 0.85rem !important; }
 .current-time-marker { height: 3px !important; background: var(--prio-critical) !important; }
 .current-time-marker::before { width: 9px !important; height: 9px !important; top: -3px !important; background: var(--prio-critical) !important; }
