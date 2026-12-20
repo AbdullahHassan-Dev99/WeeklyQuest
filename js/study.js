@@ -355,21 +355,7 @@ const TW = 25, TH = 22, TC = 8;
 function treeSVG(p) { return svgOf(treeCells(p), TW, TH, TC); }
 
 // ── Break scene: an apple falls from the tree and a cat comes to take it ──
-const CAT_COATS = [
-  { name: 'ginger', body: '#e8913a', dark: '#b0601e', light: '#f7c58a' },
-  { name: 'black',  body: '#2b2b33', dark: '#141418', light: '#4a4a55' },
-  { name: 'white',  body: '#f1efe8', dark: '#c9c5b8', light: '#ffffff' },
-  { name: 'grey',   body: '#8d929b', dark: '#5f636b', light: '#b9bdc4' },
-  { name: 'calico', body: '#f1efe8', dark: '#2b2b33', light: '#e8913a' },
-  { name: 'brown',  body: '#8a5a3b', dark: '#5c3a24', light: '#b8865e' },
-];
-let lastCoat = -1;
-function pickCoat() {
-  let i;
-  do { i = Math.floor(Math.random() * CAT_COATS.length); } while (CAT_COATS.length > 1 && i === lastCoat);
-  lastCoat = i;
-  return CAT_COATS[i];
-}
+const CAT_COAT = { body: '#8a5a3b', dark: '#5c3a24', light: '#b8865e' };   // one brown cat
 
 // 12 x 8 cat facing right, cell = 4 units. b body, d dark (stripes/patches), l light (muzzle/belly), e eye, n nose, p pink ear
 const CAT_ROWS = [
@@ -398,8 +384,7 @@ const APPLE_PX = '<rect x="0" y="2" width="8" height="6" fill="#e05068"/><rect x
 function catSpriteInner(coat) {
   return `${catRects(CAT_ROWS, coat, 0)}
     <g class="leg-a">${catRects(CAT_LEGS[0], coat, 7)}</g>
-    <g class="leg-b">${catRects(CAT_LEGS[1], coat, 7)}</g>
-    <g class="brk-cat-apple" transform="translate(44, 18) scale(0.75)">${APPLE_PX}</g>`;
+    <g class="leg-b">${catRects(CAT_LEGS[1], coat, 7)}</g>`;
 }
 
 function breakSceneSVG(coat) {
@@ -410,7 +395,7 @@ function breakSceneSVG(coat) {
     ${tree}
     <g class="brk-apple" style="transform: translate(136px, 48px)">${apple}</g>
     <g class="brk-cat">
-      <g class="brk-cat-sprite">${catSpriteInner(coat)}</g>
+      <g class="brk-cat-flip"><g class="brk-cat-sprite">${catSpriteInner(coat)}</g></g>
     </g>
   </svg>`;
 }
@@ -484,15 +469,7 @@ function renderTree(msLeft, total) {
     // Draw the scene once per break so the animation (and the cat) doesn't restart on every refresh
     if (stage.dataset.scene !== timer.mode) {
       stage.dataset.scene = timer.mode;
-      stage.innerHTML = breakSceneSVG(pickCoat());
-      // A new cat (new colour) for every apple
-      stage.querySelector('.brk-cat')?.addEventListener('animationiteration', e => {
-        if (e.animationName !== 'brk-cat') return;      // ignore the legs' walking loop
-        const svg = stage.querySelector('.break-scene');
-        if (!svg) return;
-        const coat = pickCoat();
-        svg.querySelector('.brk-cat-sprite').innerHTML = catSpriteInner(coat);
-      });
+      stage.innerHTML = breakSceneSVG(CAT_COAT);
     }
   } else {
     stage.dataset.scene = '';
