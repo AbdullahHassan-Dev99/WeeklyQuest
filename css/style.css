@@ -2301,3 +2301,8 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .modal * { box-sizing: border-box; }
 #category-modal .modal { width: 420px; }
 #category-modal .modal-header h3 { font-size: 0.95rem; }
+
+/* User menu: long names/emails stay inside the box */
+.user-dropdown { min-width: 260px; max-width: min(340px, calc(100vw - 20px)); overflow: hidden; }
+.dropdown-name, .dropdown-email { overflow-wrap: anywhere; word-break: break-word; white-space: normal; max-width: 100%; }
+.dropdown-email { font-size: 0.75rem !important; }
