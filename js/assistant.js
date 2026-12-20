@@ -3271,7 +3271,7 @@ function toggleMic() {
     onText: t => { inp.value = (before ? before + ' ' : '') + t; },
     onEnd: t => {
       inp.placeholder = tr('ph'); paintMic();
-      if (t) { replyAloud = true; $('ai-form').requestSubmit(); }
+      if (t) inp.focus();                      // just writes it; you press Send yourself
     },
     onError: e => { inp.placeholder = tr('ph'); paintMic(); say(esc(e === 'not-allowed' || e === 'service-not-allowed' ? tr('micDenied') : tr('micErr', { e }))); },
   });
