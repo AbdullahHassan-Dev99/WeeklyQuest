@@ -12,7 +12,7 @@ const MAX_BODY_CHARS = 12_000_000;      // room for a few pictures (base64)
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_IMAGE_CHARS = 4_000_000;
 const MAX_MESSAGES = 160;
-const PER_MINUTE = 30;                    // requests per user per minute (per worker instance)
+const PER_MINUTE = 12;                    // requests per user per minute (per worker instance)
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TOOL_NAMES = new Set(TOOLS.map(t => t.name));
 // The system prompt is one cached block shared by every chat; the rest of
@@ -35,7 +35,7 @@ export default {
         // Health check: says whether the worker is set up, nothing more
         const prov = providerOf(env);
         return reply({ ok: true, provider: prov, model: prov === 'gemini' ? (env.GEMINI_MODEL || 'gemini (auto)') : modelOf(env),
-          key: prov === 'gemini' ? !!env.GEMINI_API_KEY : !!env.ANTHROPIC_API_KEY, users: !!(env.ALLOWED_EMAILS || env.ALLOWED_UIDS) });
+          key: prov === 'gemini' ? !!env.GEMINI_API_KEY : !!env.ANTHROPIC_API_KEY, users: String(env.ALLOW_ALL_USERS).toLowerCase() === 'true' ? 'all' : !!(env.ALLOWED_EMAILS || env.ALLOWED_UIDS) });
       }
       if (request.method !== 'POST') throw new HttpError(405, 'method', 'Use POST.');
       if (request.headers.get('Origin') && !cors['Access-Control-Allow-Origin']) throw new HttpError(403, 'origin', 'This site is not in ALLOWED_ORIGINS.');
@@ -146,6 +146,7 @@ function bearer(request) {
 }
 
 function checkAllowed(user, env) {
+  if (String(env.ALLOW_ALL_USERS || '').toLowerCase() === 'true') return;   // open to every signed-in account
   const list = s => String(s || '').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
   const emails = list(env.ALLOWED_EMAILS).map(x => x.toLowerCase());
   const uids = list(env.ALLOWED_UIDS);

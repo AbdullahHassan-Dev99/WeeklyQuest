@@ -78,8 +78,10 @@ const fill = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 export const claudeText = (L, key, v) => fill(TX[L === 'ar' ? 'ar' : 'en'][key] || '', v);
 
 // ── Is Claude switched on? ──
+// The site's own AI worker; a link in Settings (if any) replaces it
+const DEFAULT_WORKER = 'https://weeklyquest-claude.019abdullahhassan.workers.dev';
 export function workerUrl() {
-  const u = String(settings.assistant?.claudeUrl || '').trim();
+  const u = String(settings.assistant?.claudeUrl || '').trim() || DEFAULT_WORKER;
   return /^https:\/\/\S+$/i.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/i.test(u) ? u : '';
 }
 export const claudeReady = () => !!(settings.assistant?.claude && workerUrl() && store.user);

@@ -17,6 +17,8 @@ GEMINI_MODEL = "gemini-flash-lite-latest"
 # Claude model and effort (low is fastest and cheapest; medium/high think more)
 MODEL = "claude-opus-5-5"
 EFFORT = "low"
+# "true": every signed-in account of the site may use the assistant (ALLOWED_EMAILS is then not needed)
+ALLOW_ALL_USERS = "true"
 # Secrets (added in the Cloudflare dashboard, never written here):
 #   GEMINI_API_KEY     free key from https://aistudio.google.com/apikey (for PROVIDER = "gemini")
 #   ANTHROPIC_API_KEY  your Claude API key (for PROVIDER = "claude")

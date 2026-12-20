@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS = {
   partner: { shareStatus: true, allowNudges: true, nudgeCooldownMin: 30 },
   stats: { heatmapWeeks: 26 },
   attachments: { maxFileMB: 15 },
-  assistant: { enabled: true, askMissing: true, planSessionMin: 60, planStartHour: 18, claude: false, claudeUrl: '', skills: [] },
+  assistant: { enabled: true, askMissing: true, planSessionMin: 60, planStartHour: 18, claude: true, claudeUrl: '', aiV: 0, skills: [] },
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -52,6 +52,8 @@ export function applySettingsFromProfile(profile) {
   settings = deepMerge(clone(DEFAULT_SETTINGS), profile?.settings || cached);
   // Language chosen on this device before login wins over nothing saved yet
   if (!profile?.settings) settings.language = localStorage.getItem('wq_lang') || settings.language;
+  // The AI became on for everyone: switch it on once for accounts that had it off from before
+  if ((settings.assistant.aiV || 0) < 2) { settings.assistant.claude = true; settings.assistant.aiV = 2; }
   localStorage.setItem('wq_settings', JSON.stringify(settings));
   setLang(settings.language);
 }
