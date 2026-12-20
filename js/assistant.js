@@ -3050,7 +3050,7 @@ function addMsg(who, html, buttons = [], chips = false) {
     });
     el.appendChild(row);
   }
-  if (who === 'bot' && canSpeak && !/ai-dots/.test(html)) {
+  if (false && who === 'bot' && canSpeak && !/ai-dots/.test(html)) {   // read-aloud button turned off
     const sp = document.createElement('button');
     sp.type = 'button'; sp.className = 'ai-speak'; sp.textContent = '🔊'; sp.title = tr('speakBtn');
     sp.addEventListener('click', () => { if (sp.classList.contains('is-speaking')) stopSpeaking(); else speak(el.querySelector('.ai-bubble').innerHTML, { el: sp }); });
@@ -3211,7 +3211,7 @@ function openChat(c) {
   const box = $('ai-messages');
   box.innerHTML = c.html || '';
   box.querySelectorAll('.ai-msg.ai-bot').forEach(m => {           // put the 🔊 buttons back
-    if (!canSpeak) return;
+    if (true) return;                                              // read-aloud button turned off
     const b = m.querySelector('.ai-bubble'); if (!b) return;
     const sp = document.createElement('button');
     sp.type = 'button'; sp.className = 'ai-speak'; sp.textContent = '🔊'; sp.title = tr('speakBtn');

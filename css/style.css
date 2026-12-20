@@ -2332,3 +2332,5 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .ai-speak:hover, .ai-speak.is-speaking { opacity: 1; }
 .ai-speak.is-speaking { animation: micPulse 1s infinite; border-radius: 50%; }
 .ai-pdf-old { display: inline-block; margin-top: 6px; opacity: .7; }
+/* no read-aloud button */
+.ai-speak { display: none !important; }
