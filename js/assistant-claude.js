@@ -309,6 +309,20 @@ async function saveSkills(list) {
   next.assistant.skills = list;
   await saveSettings(next);        // an empty list falls back to the default, which is empty too
 }
+// Used by the "/" menu in the chat box
+export const getSkills = () => skillsList();
+export async function putSkill(k, oldName) {
+  const list = skillsList().slice();
+  const name = String(k.name || '').trim().slice(0, 60);
+  const triggers = (k.triggers || []).map(t => String(t || '').trim().slice(0, 80)).filter(Boolean).slice(0, 6);
+  const steps = String(k.steps || '').trim().slice(0, 1500);
+  if (!name || !steps) throw new Error('missing');
+  const i = list.findIndex(x => nrm(x.name) === nrm(oldName || name));
+  const item = { name, triggers: triggers.length ? triggers : [name], steps };
+  if (i >= 0) list[i] = item; else { if (list.length >= 30) throw new Error('full'); list.push(item); }
+  await saveSkills(list);
+}
+export async function dropSkill(name) { await saveSkills(skillsList().filter(x => nrm(x.name) !== nrm(name))); }
 const PRIORITIES = ['low', 'medium', 'high', 'critical'];
 const nrm = s => String(s ?? '').toLowerCase().normalize('NFKC').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 const bare = s => nrm(s).replace(/^ال/, '');

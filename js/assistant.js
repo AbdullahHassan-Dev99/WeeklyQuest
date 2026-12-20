@@ -11,7 +11,7 @@ import { getLang } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
-import { claudeReady, claudeTurn, claudeText, whyText, resetClaude } from './assistant-claude.js';
+import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill } from './assistant-claude.js';
 import { readAttachment, FileError, ACCEPT as FILE_ACCEPT, MAX_FILES, MAX_FILE_MB } from './ai-files.js';
 import { funInit, funRoute, gameTurn, endGame, gamesMenu, notUnderstood, teachRoute, aliasOf, loadReminders, stopReminders, remindIn, randomFact } from './assistant-fun.js';
 
@@ -23,6 +23,13 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // ══════════════════════════════════════════════════════
 const TX = {
   en: {
+    slashCreate: 'Create skill', slashCreateSub: 'Save a command the assistant will remember', slashNone: 'No skill called that. Pick “Create skill” to make one.',
+    skTitle: '✨ Create skill', skEditTitle: '✏️ Edit skill', skIntro: 'A <b>skill</b> is a saved command. Give it a name, the words you\'ll say, and what the assistant should do. Later just type <b>/</b> and pick it, or say its words.',
+    skName: 'Name', skNamePh: 'e.g. Morning routine', skTrig: 'When I say', skTrigPh: 'e.g. morning routine, good morning (comma between them)',
+    skSteps: 'What it should do', skStepsPh: 'Write the steps like you\'d tell a person, e.g.\n1. Add gym at 7am today\n2. Add study at 8am for 2 hours\n3. Start a 45-minute pomodoro',
+    skSave: 'Save skill', skCancel: 'Cancel', skDelete: 'Delete', skSaved: '✅ Saved the skill <b>{name}</b>. Type <b>/</b> to use it.', skDeleted: '🗑️ Deleted the skill <b>{name}</b>.',
+    skNeed: 'Write a name and what it should do.', skFull: 'You already have 30 skills. Delete one first.', skFail: 'Couldn\'t save the skill.', skNeedAi: 'Skills run with the AI. Turn on "Let the AI answer" in Settings → Assistant.',
+    skEdit: 'Edit', skConfirmDel: 'Delete the skill “{name}”?',
     fileNeedsAi: 'To send pictures and files, turn on "Let the AI answer" in Settings → Assistant.', fileReading: 'Reading {name}…', fileTooBig: '{name} is bigger than {mb} MB.', fileType: 'I can\'t read {name}. Send a picture, PDF, Word (.docx) or text file.', fileOldDoc: '{name} is an old Word file (.doc). Save it as .docx and send it again.', fileFailed: 'Couldn\'t read {name}.', fileMax: 'Up to {n} files per message.', fileRemove: 'Remove',
     title: 'Assistant', ph: 'Tell me what to do…', send: 'Send', clear: 'Clear chat', close: 'Close',
     hello: 'Hi {name}! Tell me what to do on the site and I\'ll do it. Type <b>help</b> to see what I understand.',
@@ -101,6 +108,13 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
     whoAmI: 'I\'m the WeeklyQuest assistant 🤖. I work inside this site only: I add and change your tasks, subjects and exams, run the timer, log study time and make study plans. Type <b>help</b> to see examples.',
   },
   ar: {
+    slashCreate: 'Create skill', slashCreateSub: 'احفظ أمر المساعد يفتكره', slashNone: 'مفيش skill بالاسم ده. اختار “Create skill” عشان تعمل واحد.',
+    skTitle: '✨ Create skill', skEditTitle: '✏️ تعديل skill', skIntro: 'الـ <b>skill</b> أمر محفوظ: تديله اسم، والكلام اللي هتقوله، والمساعد يعمل إيه. بعد كده اكتب <b>/</b> واختاره، أو قول كلامه.',
+    skName: 'الاسم', skNamePh: 'مثلاً روتين الصبح', skTrig: 'لما أقول', skTrigPh: 'مثلاً روتين الصبح، صباح الخير (افصل بفاصلة)',
+    skSteps: 'يعمل إيه', skStepsPh: 'اكتب الخطوات كأنك بتقولها لحد، مثلاً:\n1. ضيف رياضة 7 الصبح النهارده\n2. ضيف مذاكرة 8 لمدة ساعتين\n3. شغّل pomodoro 45 دقيقة',
+    skSave: 'احفظ', skCancel: 'إلغاء', skDelete: 'امسح', skSaved: '✅ حفظت الـ skill <b>{name}</b>. اكتب <b>/</b> عشان تستعمله.', skDeleted: '🗑️ مسحت الـ skill <b>{name}</b>.',
+    skNeed: 'اكتب الاسم والمساعد يعمل إيه.', skFull: 'عندك 30 skill خلاص. امسح واحد الأول.', skFail: 'معرفتش أحفظ الـ skill.', skNeedAi: 'الـ skills بتشتغل بالـ AI. شغّل "خلي الـ AI يرد" من الإعدادات ← المساعد.',
+    skEdit: 'تعديل', skConfirmDel: 'تمسح الـ skill “{name}”؟',
     fileNeedsAi: 'عشان تبعت صور وملفات، شغّل "خلي الـ AI يرد" من الإعدادات ← المساعد.', fileReading: 'بقرا {name}…', fileTooBig: '{name} أكبر من {mb} ميجا.', fileType: 'مش هقدر أقرا {name}. ابعت صورة أو PDF أو Word (.docx) أو ملف نصي.', fileOldDoc: '{name} ملف Word قديم (.doc). احفظه .docx وابعته تاني.', fileFailed: 'معرفتش أقرا {name}.', fileMax: 'لحد {n} ملفات في الرسالة.', fileRemove: 'شيل',
     title: 'المساعد', ph: 'قولي أعمل إيه…', send: 'ابعت', clear: 'امسح المحادثة', close: 'قفل',
     hello: 'أهلاً يا {name}! قولي عايز تعمل إيه في الموقع وأنا أعمله. اكتب <b>مساعدة</b> تشوف أنا بفهم إيه.',
@@ -3078,6 +3092,89 @@ async function addFiles(list) {
 }
 
 let busy = false;
+// ── "/" menu: Create skill + your saved skills ─────────
+let slashSel = 0, slashItems = [];
+function slashClose() { $('ai-slash').classList.add('hidden'); slashItems = []; }
+function slashRender() {
+  const v = $('ai-input').value;
+  if (!v.startsWith('/')) return slashClose();
+  const q = v.slice(1).trim().toLowerCase();
+  const all = [{ kind: 'create', name: 'create-skill', title: tr('slashCreate'), sub: tr('slashCreateSub') },
+    ...getSkills().map(k => ({ kind: 'skill', name: k.name, title: '/' + k.name, sub: k.steps.split('\n')[0], k }))];
+  slashItems = all.filter(it => !q || it.name.toLowerCase().includes(q) || it.title.toLowerCase().includes(q) || (it.kind === 'create' && 'create skill'.includes(q)));
+  if (!slashItems.length) { $('ai-slash').innerHTML = `<div class="ai-slash-empty">${esc(tr('slashNone'))}</div>`; $('ai-slash').classList.remove('hidden'); return; }
+  slashSel = Math.min(slashSel, slashItems.length - 1);
+  $('ai-slash').innerHTML = slashItems.map((it, i) => `<div class="ai-slash-item${i === slashSel ? ' sel' : ''}" data-i="${i}" role="option">
+    <span class="ai-slash-ic">${it.kind === 'create' ? '✨' : '⚡'}</span>
+    <span class="ai-slash-txt"><b>${esc(it.kind === 'create' ? '/' + 'create skill' : it.title)}</b><small>${esc(it.kind === 'create' ? it.sub : it.sub)}</small></span>
+    ${it.kind === 'skill' ? `<button type="button" class="ai-slash-edit" data-edit="${i}" title="${esc(tr('skEdit'))}">✏️</button>` : ''}
+  </div>`).join('');
+  $('ai-slash').classList.remove('hidden');
+}
+function slashPick(i) {
+  const it = slashItems[i]; if (!it) return;
+  $('ai-input').value = ''; slashClose();
+  if (it.kind === 'create') return skillForm();
+  if (!claudeReady()) { say(esc(tr('skNeedAi'))); return; }
+  submit(it.k.triggers[0] || it.k.name);
+}
+function skillForm(k) {
+  closeSkillForm();
+  const box = document.createElement('div');
+  box.id = 'ai-skill-form'; box.className = 'ai-skill-form';
+  box.innerHTML = `<form>
+    <h3>${esc(tr(k ? 'skEditTitle' : 'skTitle'))}</h3>
+    <p class="ai-sk-intro">${tr('skIntro')}</p>
+    <label>${esc(tr('skName'))}<input name="name" maxlength="60" placeholder="${esc(tr('skNamePh'))}" value="${esc(k?.name || '')}"></label>
+    <label>${esc(tr('skTrig'))}<input name="triggers" maxlength="300" placeholder="${esc(tr('skTrigPh'))}" value="${esc((k?.triggers || []).join('، '))}"></label>
+    <label>${esc(tr('skSteps'))}<textarea name="steps" rows="6" maxlength="1500" placeholder="${esc(tr('skStepsPh'))}">${esc(k?.steps || '')}</textarea></label>
+    <div class="ai-sk-err"></div>
+    <div class="ai-sk-btns">
+      ${k ? `<button type="button" class="btn btn-ghost ai-sk-del">${esc(tr('skDelete'))}</button>` : ''}
+      <span style="flex:1"></span>
+      <button type="button" class="btn btn-ghost ai-sk-cancel">${esc(tr('skCancel'))}</button>
+      <button type="submit" class="btn btn-primary">${esc(tr('skSave'))}</button>
+    </div></form>`;
+  $('ai-panel').appendChild(box);
+  const f = box.querySelector('form');
+  f.name.focus();
+  box.querySelector('.ai-sk-cancel').onclick = closeSkillForm;
+  box.querySelector('.ai-sk-del')?.addEventListener('click', async () => {
+    if (!confirm(tr('skConfirmDel', { name: k.name }))) return;
+    await dropSkill(k.name); closeSkillForm(); say(tr('skDeleted', { name: esc(k.name) }));
+  });
+  f.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeSkillForm(); } });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = f.name.value.trim(), steps = f.steps.value.trim();
+    const triggers = f.triggers.value.split(/[,،\n]/).map(x => x.trim()).filter(Boolean);
+    const err = box.querySelector('.ai-sk-err');
+    if (!name || !steps) { err.textContent = tr('skNeed'); return; }
+    try { await putSkill({ name, triggers: triggers.length ? triggers : [name], steps }, k?.name); }
+    catch (x) { err.textContent = tr(x.message === 'full' ? 'skFull' : 'skFail'); return; }
+    closeSkillForm(); say(tr('skSaved', { name: esc(name) }));
+  });
+}
+function closeSkillForm() { $('ai-skill-form')?.remove(); }
+function slashWire() {
+  const inp = $('ai-input');
+  inp.addEventListener('input', () => { slashSel = 0; slashRender(); });
+  inp.addEventListener('keydown', e => {
+    if ($('ai-slash').classList.contains('hidden') || !slashItems.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); slashSel = (slashSel + 1) % slashItems.length; slashRender(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); slashSel = (slashSel - 1 + slashItems.length) % slashItems.length; slashRender(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); slashPick(slashSel); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); inp.value = ''; slashClose(); }
+  }, true);
+  $('ai-slash').addEventListener('mousedown', e => e.preventDefault());
+  $('ai-slash').addEventListener('click', e => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) { const it = slashItems[+ed.dataset.edit]; $('ai-input').value = ''; slashClose(); skillForm(it.k); return; }
+    const row = e.target.closest('.ai-slash-item'); if (row) slashPick(+row.dataset.i);
+  });
+  inp.addEventListener('blur', () => setTimeout(slashClose, 150));
+}
+
 async function submit(text) {
   text = (text || '').trim();
   if (busy || filesReading) return;
@@ -3210,7 +3307,13 @@ export function initAssistant() {
   $('ai-fab').addEventListener('click', openAssistant);
   $('ai-close').addEventListener('click', closeAssistant);
   $('ai-clear').addEventListener('click', () => { lastAction = null; question = null; queue = []; lastTaskId = null; endGame(); resetClaude(); greet(); });
-  $('ai-form').addEventListener('submit', e => { e.preventDefault(); submit($('ai-input').value); });
+  $('ai-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('ai-input').value.trim();
+    if (/^\/(create[\s-]?skill|skill)$/i.test(v)) { $('ai-input').value = ''; slashClose(); skillForm(); return; }
+    submit(v.startsWith('/') && getSkills().some(k => k.name === v.slice(1).trim()) ? (getSkills().find(k => k.name === v.slice(1).trim()).triggers[0]) : v);
+  });
+  slashWire();
   $('ai-file').accept = FILE_ACCEPT;
   $('ai-attach').addEventListener('click', () => { if (!claudeReady()) { say(esc(tr('fileNeedsAi'))); return; } $('ai-file').click(); });
   $('ai-file').addEventListener('change', e => { const l = [...e.target.files]; e.target.value = ''; addFiles(l); });
