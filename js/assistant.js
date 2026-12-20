@@ -25,7 +25,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const TX = {
   en: {
     hist: 'History', histTitle: '🕘 Chat history', histEmpty: 'No saved chats yet.', histNew: '➕ New chat', histBack: '← Back', histDel: 'Delete', histDelAsk: 'Delete this chat?', histNote: 'Chats are kept on this device.', newChat: 'New chat',
-    mic: 'Speak (tap again to stop)', micLang: 'Voice language: tap to switch Arabic / English', micNo: 'Voice typing doesn\'t work in this browser. Use Chrome or Edge.', micDenied: 'Allow the microphone for this site (the 🔒 icon next to the address) and try again.', micErr: 'Couldn\'t hear you ({e}). Try again.', speakBtn: 'Read aloud', listening: 'Listening… speak now',
+    mic: 'Speak — it keeps listening until you tap again', micLang: 'Voice language: tap to switch Arabic / English', micNo: 'Voice typing doesn\'t work in this browser. Use Chrome or Edge.', micDenied: 'Allow the microphone for this site (the 🔒 icon next to the address) and try again.', micErr: 'Couldn\'t hear you ({e}). Try again.', speakBtn: 'Read aloud', listening: 'Listening… speak now',
     aiStop: 'Stop', aiBusy: '⏳ The AI is busy right now. I tried 3 times. Tap “Try again” in a bit (your files are kept).', aiFailed: '⚠️ The AI couldn\'t answer this time. Tap “Try again”.', aiRetry: '🔁 Try again',
     slashCreate: 'Create skill', slashCreateSub: 'Save a command the assistant will remember', slashNone: 'No skill called that. Pick “Create skill” to make one.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ Edit skill', skIntro: 'A <b>skill</b> is a saved command. Give it a name, the words you\'ll say, and what the assistant should do. Later just type <b>/</b> and pick it, or say its words.',
@@ -113,7 +113,7 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
   },
   ar: {
     hist: 'السجل', histTitle: '🕘 المحادثات القديمة', histEmpty: 'مفيش محادثات محفوظة لسه.', histNew: '➕ محادثة جديدة', histBack: '→ رجوع', histDel: 'امسح', histDelAsk: 'تمسح المحادثة دي؟', histNote: 'المحادثات محفوظة على الجهاز ده.', newChat: 'محادثة جديدة',
-    mic: 'اتكلم (دوس تاني عشان توقف)', micLang: 'لغة الصوت: دوس عشان تبدل عربي / English', micNo: 'الكلام بالصوت مش شغال في المتصفح ده. استعمل Chrome أو Edge.', micDenied: 'اسمح للمايك في الموقع (علامة 🔒 جنب العنوان) وجرب تاني.', micErr: 'مسمعتكش ({e}). جرب تاني.', speakBtn: 'اقرأها بصوت', listening: 'بسمعك… اتكلم',
+    mic: 'اتكلم — بيفضل يسمع لحد ما تدوس تاني', micLang: 'لغة الصوت: دوس عشان تبدل عربي / English', micNo: 'الكلام بالصوت مش شغال في المتصفح ده. استعمل Chrome أو Edge.', micDenied: 'اسمح للمايك في الموقع (علامة 🔒 جنب العنوان) وجرب تاني.', micErr: 'مسمعتكش ({e}). جرب تاني.', speakBtn: 'اقرأها بصوت', listening: 'بسمعك… اتكلم',
     aiStop: 'وقّف', aiBusy: '⏳ الـ AI عليه ضغط دلوقتي، جربت 3 مرات. دوس “جرب تاني” كمان شوية (الملفات محفوظة).', aiFailed: '⚠️ الـ AI مقدرش يرد المرة دي. دوس “جرب تاني”.', aiRetry: '🔁 جرب تاني',
     slashCreate: 'Create skill', slashCreateSub: 'احفظ أمر المساعد يفتكره', slashNone: 'مفيش skill بالاسم ده. اختار “Create skill” عشان تعمل واحد.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ تعديل skill', skIntro: 'الـ <b>skill</b> أمر محفوظ: تديله اسم، والكلام اللي هتقوله، والمساعد يعمل إيه. بعد كده اكتب <b>/</b> واختاره، أو قول كلامه.',
@@ -3259,6 +3259,7 @@ function paintMic() {
   $('ai-mic-lang').textContent = micLangNow() === 'ar' ? 'ع' : 'EN';
   $('ai-mic').classList.toggle('is-on', isListening());
 }
+let micSession = 0;
 function toggleMic() {
   if (isListening()) { stopListening(); return; }
   if (!canListen) { say(esc(tr('micNo'))); return; }
@@ -3266,14 +3267,15 @@ function toggleMic() {
   stopSpeaking();
   const inp = $('ai-input');
   const before = inp.value;
+  const session = ++micSession;
   inp.placeholder = tr('listening');
   listen(micLangNow(), {
-    onText: t => { inp.value = (before ? before + ' ' : '') + t; },
+    onText: t => { if (session !== micSession) return; inp.value = (before ? before + ' ' : '') + t; inp.scrollLeft = inp.scrollWidth; },
     onEnd: t => {
       inp.placeholder = tr('ph'); paintMic();
       if (t) inp.focus();                      // just writes it; you press Send yourself
     },
-    onError: e => { inp.placeholder = tr('ph'); paintMic(); say(esc(e === 'not-allowed' || e === 'service-not-allowed' ? tr('micDenied') : tr('micErr', { e }))); },
+    onError: e => { inp.placeholder = tr('ph'); setTimeout(paintMic, 50); say(esc(e === 'not-allowed' || e === 'service-not-allowed' ? tr('micDenied') : tr('micErr', { e }))); },
   });
   paintMic();
 }
@@ -3459,6 +3461,7 @@ export function initAssistant() {
   $('ai-form').addEventListener('submit', e => {
     e.preventDefault();
     if (busy) { stopClaude(); return; }      // the button is ⏹ Stop while the AI is answering
+    if (isListening()) { micSession++; stopListening(); }   // Send while the mic is on: stop it, send what's written
     const v = $('ai-input').value.trim();
     if (/^\/(create[\s-]?skill|skill)$/i.test(v)) { $('ai-input').value = ''; slashClose(); skillForm(); return; }
     submit(v.startsWith('/') && getSkills().some(k => k.name === v.slice(1).trim()) ? (getSkills().find(k => k.name === v.slice(1).trim()).triggers[0]) : v);

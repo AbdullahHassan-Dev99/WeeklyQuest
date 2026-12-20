@@ -1,7 +1,7 @@
 /* Monocraft — Minecraft-style pixel font (OFL, fonts/monocraft/OFL.txt) */
-@font-face { font-family: 'Monocraft'; font-weight: 400; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Monocraft'; font-weight: 600; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-600-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Monocraft'; font-weight: 700; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Monocraft'; font-weight: 400; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-400-normal.woff2') format('woff2'); unicode-range: U+0020-007E, U+00A0-02FF, U+2000-206F, U+20AC, U+2122, U+2190-21FF; }
+@font-face { font-family: 'Monocraft'; font-weight: 600; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-600-normal.woff2') format('woff2'); unicode-range: U+0020-007E, U+00A0-02FF, U+2000-206F, U+20AC, U+2122, U+2190-21FF; }
+@font-face { font-family: 'Monocraft'; font-weight: 700; font-display: swap; src: url('../fonts/monocraft/monocraft-latin-700-normal.woff2') format('woff2'); unicode-range: U+0020-007E, U+00A0-02FF, U+2000-206F, U+20AC, U+2122, U+2190-21FF; }
 /* ══════════════════════════════════════════
    WeeklyQuest — Global Styles
    Multi-theme support + Glassmorphism
@@ -2334,3 +2334,7 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .ai-pdf-old { display: inline-block; margin-top: 6px; opacity: .7; }
 /* no read-aloud button */
 .ai-speak { display: none !important; }
+
+/* Arabic text: Cairo first, normal word gaps (the pixel font's spaces are very wide) */
+:dir(rtl), html[dir="rtl"] body { letter-spacing: 0 !important; word-spacing: normal !important; }
+.ai-bubble:dir(rtl), .ai-bubble:dir(rtl) * , html[dir="rtl"] .ai-bubble { font-family: 'Cairo', 'Monocraft', sans-serif !important; line-height: 1.7; }

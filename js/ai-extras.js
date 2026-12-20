@@ -56,31 +56,46 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canListen = !!SR;
 export const canSpeak = 'speechSynthesis' in window;
 
-let rec = null;
-/** Starts listening. lang: 'ar' | 'en'. onText(text, final). Returns a stop function. */
+let rec = null, keepOn = false;
+/** Listens until stopListening() is called (restarts itself if the browser stops on silence).
+ *  lang: 'ar' | 'en'. onText(textSoFar). onEnd(finalText) when you stop. */
 export function listen(lang, { onText, onEnd, onError }) {
   if (!SR) { onError?.('unsupported'); return () => {}; }
   stopListening();
-  rec = new SR();
-  rec.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
-  rec.interimResults = true;
-  rec.continuous = false;
-  rec.maxAlternatives = 1;
-  let finalText = '';
-  rec.onresult = e => {
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
-    }
-    onText?.((finalText + interim).trim(), false);
+  keepOn = true;
+  let done = '';                                   // text from earlier rounds (after a silence restart)
+  const start = () => {
+    const r = new SR();
+    rec = r;
+    r.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
+    r.interimResults = true;
+    r.continuous = true;
+    r.maxAlternatives = 1;
+    let finals = '';
+    r.onresult = e => {
+      let interim = '';
+      finals = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const x = e.results[i];
+        if (x.isFinal) finals += x[0].transcript + ' '; else interim += x[0].transcript;
+      }
+      onText?.((done + ' ' + finals + interim).replace(/\s+/g, ' ').trim());
+    };
+    r.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { keepOn = false; onError?.(e.error); }
+    };
+    r.onend = () => {
+      done = (done + ' ' + finals).replace(/\s+/g, ' ').trim();
+      if (keepOn) { try { start(); return; } catch (x) { keepOn = false; } }
+      rec = null;
+      onEnd?.(done);
+    };
+    try { r.start(); } catch (x) { keepOn = false; rec = null; onError?.('start'); }
   };
-  rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') onError?.(e.error); };
-  rec.onend = () => { const t = finalText.trim(); rec = null; onEnd?.(t); };
-  try { rec.start(); } catch (e) { onError?.('start'); }
+  start();
   return stopListening;
 }
-export function stopListening() { try { rec?.stop(); } catch (e) {} }
+export function stopListening() { keepOn = false; try { rec?.stop(); } catch (e) {} }
 export const isListening = () => !!rec;
 
 // Speaking: Arabic parts in an Arabic voice, English parts in an English voice
