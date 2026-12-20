@@ -2181,6 +2181,7 @@ const THEMES = {
   aurora: ['🌌 Velvet Aurora', 'aurora|velvet|اورورا|فيلفت|بنفسجي|موف|purple|violet'],
   academia: ['📜 Dark Academia', 'academia|اكاديميا|اكاديمي|نبيتي|burgundy'],
   abyss: ['🌊 Abyss', 'abyss|ابيس|اعماق|عروسة البحر|mermaid|deep\\ssea'],
+  apothecary: ['🧪 Apothecary', 'apothecary|ابوثيكاري|ساحرة|سحر|witch|potion'],
   ember: ['🔥 Ember', 'ember|امبر|برتقالي|اورانج|نار|orange|fire'],
   ocean: ['🌊 Ocean', 'ocean|اوشن|محيط|ازرق|لبني|بحري|blue|sea|teal'],
   rose: ['🌹 Rose Gold', 'rose(?:\\sgold)?|روز(?:\\sجولد)?|وردي|بينك|pink'],

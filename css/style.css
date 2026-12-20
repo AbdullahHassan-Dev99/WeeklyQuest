@@ -2142,3 +2142,31 @@ html[data-theme="abyss"] {
   --prio-medium:   #7ea3a9;
   --prio-low:      #557779;
 }
+
+/* ─── THEME: Apothecary — witch's shelf: #36946F #495F8E #1C3059 #582377 #BE97DF #E5B675 ─── */
+html[data-theme="apothecary"] {
+  --bg-base:      #0d1120;
+  --bg-surface:   #161d36;
+  --bg-elevated:  #1c3059;
+  --glass-bg:     #161d36;
+  --glass-border: #05070e;
+  --accent:       #582377;
+  --accent-light: #be97df;
+  --accent-glow:  transparent;
+  --neon-cyan:    #be97df;
+  --neon-pink:    #be97df;
+  --neon-gold:    #e5b675;
+  --neon-green:   #36946f;
+  --neon-red:     #d0607a;
+  --neon-orange:  #e5b675;
+  --logo-grad:    none;
+  --btn-grad:     #582377;
+  --text-primary:   #efe9f7;
+  --text-secondary: #b8b3d4;
+  --text-muted:     #7a7fa6;
+  --px-ink:       #05070e;
+  --prio-critical: #d0607a;
+  --prio-high:     #e5b675;
+  --prio-medium:   #be97df;
+  --prio-low:      #36946f;
+}
