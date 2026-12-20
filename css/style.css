@@ -1840,24 +1840,7 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
    Default palette: "Sweetie 16". Other themes keep their
    own colours and get the same pixel treatment.
    ══════════════════════════════════════════════════════ */
-html[data-theme="cosmic"], html:not([data-theme]) {
-  --bg-base:      #1a1c2c;
-  --bg-surface:   #262b44;
-  --bg-elevated:  #333c57;
-  --glass-bg:     #262b44;
-  --glass-border: #0b0c14;
-  --accent:       #3b5dc9;
-  --accent-light: #41a6f6;
-  --accent-glow:  transparent;
-  --neon-cyan:    #73eff7;
-  --neon-pink:    #ef7d57;
-  --neon-gold:    #ffcd75;
-  --neon-green:   #a7f070;
-  --neon-red:     #e05068;
-  --neon-orange:  #ef7d57;
-  --logo-grad:    none;
-  --btn-grad:     #3b5dc9;
-}
+
 :root {
   --text-primary:   #f4f4f4;
   --text-secondary: #94b0c2;
@@ -2016,3 +1999,33 @@ body {
 /* Snappy, game-like motion */
 .tab-panel { animation: none !important; }
 .task-card:hover, [dir="rtl"] .task-card:hover { transform: none !important; }
+
+
+/* Default theme colours (after the shared retro variables so they win) */
+html[data-theme="cosmic"], html:not([data-theme]) {
+  /* "Black Knight" palette: night sky blue, cloud gold, castle stone, ink black */
+  --bg-base:      #12141f;
+  --bg-surface:   #1c2033;
+  --bg-elevated:  #282b46;
+  --glass-bg:     #1c2033;
+  --glass-border: #0c0a10;
+  --accent:       #2f6fc3;
+  --accent-light: #5b93dd;
+  --accent-glow:  transparent;
+  --neon-cyan:    #8fb8ec;
+  --neon-pink:    #c0703a;
+  --neon-gold:    #e6b450;
+  --neon-green:   #8fb35a;
+  --neon-red:     #b5453a;
+  --neon-orange:  #c0703a;
+  --logo-grad:    none;
+  --btn-grad:     #2f6fc3;
+  --text-primary:   #ece4cc;
+  --text-secondary: #c8c4ac;
+  --text-muted:     #8e7464;
+  --px-ink:       #0c0a10;
+  --prio-critical: #b5453a;
+  --prio-high:     #c0703a;
+  --prio-medium:   #e6b450;
+  --prio-low:      #8fb35a;
+}
