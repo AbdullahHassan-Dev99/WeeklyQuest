@@ -27,7 +27,7 @@ const DICT = {
     tabSchedule: 'My Tasks', tabStudy: 'Study', tabWeekly: 'My Week', tabStats: 'My Stats', tabPartner: 'Study Buddy',
     settings: 'Settings', logout: 'Logout', language: 'العربية', enableNotifs: 'Enable notifications',
     notifsOn: 'Notifications enabled', notifsBlocked: 'Notifications are blocked in your browser settings.',
-    notifsUnsupported: 'This browser does not support notifications.', chooseTheme: '🎨 Choose Theme',
+    notifsUnsupported: 'This browser does not support notifications.', chooseTheme: 'Choose Theme',
     streakTitle: 'Day streak',
 
     // Schedule
@@ -227,7 +227,7 @@ const DICT = {
     tabSchedule: 'مهامي', tabStudy: 'المذاكرة', tabWeekly: 'ملخص الأسبوع', tabStats: 'إحصائياتي', tabPartner: 'صاحبي',
     settings: 'الإعدادات', logout: 'خروج', language: 'English', enableNotifs: 'تفعيل الإشعارات',
     notifsOn: 'الإشعارات اتفعّلت', notifsBlocked: 'الإشعارات مقفولة من إعدادات المتصفح.',
-    notifsUnsupported: 'المتصفح ده مش بيدعم الإشعارات.', chooseTheme: '🎨 اختار الثيم',
+    notifsUnsupported: 'المتصفح ده مش بيدعم الإشعارات.', chooseTheme: 'اختار الثيم',
     streakTitle: 'أيام ورا بعض',
 
     dailySchedule: 'جدول اليوم', pickDate: 'اختار يوم', today: 'النهارده', prev: '→ قبل', next: 'بعد ←',
