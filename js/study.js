@@ -6,7 +6,7 @@ import {
   doc, collection, addDoc, updateDoc, deleteDoc, onSnapshot, query, where, increment, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { store, on, emit } from './store.js';
-import { settings } from './settings.js';
+import { settings, saveSettings } from './settings.js';
 import { t, locale } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, startOfWeek, weekDays } from './dates.js';
 import { notify, beep } from './notify.js';
@@ -351,7 +351,71 @@ function renderTimerTime() {
 const DOLLARS_PER_MIN = 1;
 let lastTreeKey = '';
 
-function treeSVG(p) {
+const TW = 25, TH = 22, TC = 8;
+function treeSVG(p) { return svgOf(treeCells(p), TW, TH, TC); }
+
+// ── Break scene: an apple falls from the tree and a cat comes to take it ──
+const CAT_COATS = [
+  { name: 'ginger', body: '#e8913a', dark: '#b0601e', light: '#f7c58a' },
+  { name: 'black',  body: '#2b2b33', dark: '#141418', light: '#4a4a55' },
+  { name: 'white',  body: '#f1efe8', dark: '#c9c5b8', light: '#ffffff' },
+  { name: 'grey',   body: '#8d929b', dark: '#5f636b', light: '#b9bdc4' },
+  { name: 'calico', body: '#f1efe8', dark: '#2b2b33', light: '#e8913a' },
+  { name: 'brown',  body: '#8a5a3b', dark: '#5c3a24', light: '#b8865e' },
+];
+let lastCoat = -1;
+function pickCoat() {
+  let i;
+  do { i = Math.floor(Math.random() * CAT_COATS.length); } while (CAT_COATS.length > 1 && i === lastCoat);
+  lastCoat = i;
+  return CAT_COATS[i];
+}
+
+// 12 x 8 cat facing right, cell = 4 units. b body, d dark (stripes/patches), l light (muzzle/belly), e eye, n nose, p pink ear
+const CAT_ROWS = [
+  '.........d.d',
+  '........dbdb',
+  'd.......bebe',
+  'b..bbbbbbbbn',
+  'b.bbdbbdbbl.',
+  '.bbbbbbbbll.',
+  '..bbbbbbbb..',
+];
+const CAT_LEGS = [
+  ['..b.b..b.b..', '..d.d..d.d..'],      // frame A
+  ['...b.b..b.b.', '...d.d..d.d.'],      // frame B
+];
+function catRects(rows, coat, y0) {
+  const map = { b: coat.body, d: coat.dark, l: coat.light, e: '#111', n: '#e06b7a', p: '#e06b7a' };
+  let out = '';
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (map[ch]) out += `<rect x="${x * 4}" y="${(y0 + y) * 4}" width="4" height="4" fill="${map[ch]}"/>`;
+  }));
+  return out;
+}
+
+const APPLE_PX = '<rect x="0" y="2" width="8" height="6" fill="#e05068"/><rect x="2" y="0" width="2" height="2" fill="#5d3a1a"/><rect x="4" y="0" width="3" height="2" fill="#38b764"/>';
+function catSpriteInner(coat) {
+  return `${catRects(CAT_ROWS, coat, 0)}
+    <g class="leg-a">${catRects(CAT_LEGS[0], coat, 7)}</g>
+    <g class="leg-b">${catRects(CAT_LEGS[1], coat, 7)}</g>
+    <g class="brk-cat-apple" transform="translate(44, 18) scale(0.75)">${APPLE_PX}</g>`;
+}
+
+function breakSceneSVG(coat) {
+  const cells = treeCells(1).filter(([x, y, c]) => !(x === 17 && y === 6 && c === '#e05068'));   // this apple is the one that falls
+  const tree = cells.map(([x, y, c]) => `<rect x="${x * TC}" y="${y * TC}" width="${TC}" height="${TC}" fill="${c}"/>`).join('');
+  const apple = APPLE_PX;
+  return `<svg viewBox="0 0 ${TW * TC} ${TH * TC}" width="100%" height="100%" shape-rendering="crispEdges" role="img" class="break-scene">
+    ${tree}
+    <g class="brk-apple" style="transform: translate(136px, 48px)">${apple}</g>
+    <g class="brk-cat">
+      <g class="brk-cat-sprite">${catSpriteInner(coat)}</g>
+    </g>
+  </svg>`;
+}
+
+function treeCells(p) {
   // p: 0..1 growth of the current focus session. Drawn as pixel art on a
   // 25 x 22 grid (each cell 8px) so it matches the retro look.
   const g = Math.max(0, Math.min(1, p));
@@ -367,7 +431,7 @@ function treeSVG(p) {
 
   if (g < 0.08) {                      // seed
     put(cx, ground - 1, BARK); put(cx + 1, ground - 1, BARK2);
-    return svgOf(cells, W, H, C);
+    return cells;
   }
   const trunkH = Math.round(2 + 9 * Math.min(1, (g - 0.08) / 0.62));
   const thick = g > 0.55 ? 2 : 1;
@@ -379,7 +443,7 @@ function treeSVG(p) {
   if (g < 0.22) {                      // sprout
     put(cx - 1, top, LEAF); put(cx - 2, top - 1, LEAF2);
     put(cx + 1, top, LEAF); put(cx + 2, top - 1, LEAF2);
-    return svgOf(cells, W, H, C);
+    return cells;
   }
   const r = 1.5 + 6 * Math.min(1, (g - 0.22) / 0.7);
   const ccx = cx + (thick > 1 ? 0.5 : 0), ccy = top - r * 0.45;
@@ -394,7 +458,7 @@ function treeSVG(p) {
   if (g >= 1) {
     [[-3, 0], [2, -2], [0, 2], [-1, -3], [4, 1]].forEach(([dx, dy]) => put(Math.round(ccx + dx), Math.round(ccy + dy), FRUIT));
   }
-  return svgOf(cells, W, H, C);
+  return cells;
 }
 
 function svgOf(cells, W, H, C) {
@@ -416,8 +480,25 @@ function renderTree(msLeft, total) {
   if (key === lastTreeKey) return;
   lastTreeKey = key;
   const isBreak = timer.mode !== 'focus';
-  stage.innerHTML = treeSVG(isBreak ? 1 : p);
-  stage.classList.toggle('resting', isBreak);
+  if (isBreak) {
+    // Draw the scene once per break so the animation (and the cat) doesn't restart on every refresh
+    if (stage.dataset.scene !== timer.mode) {
+      stage.dataset.scene = timer.mode;
+      stage.innerHTML = breakSceneSVG(pickCoat());
+      // A new cat (new colour) for every apple
+      stage.querySelector('.brk-cat')?.addEventListener('animationiteration', e => {
+        if (e.animationName !== 'brk-cat') return;      // ignore the legs' walking loop
+        const svg = stage.querySelector('.break-scene');
+        if (!svg) return;
+        const coat = pickCoat();
+        svg.querySelector('.brk-cat-sprite').innerHTML = catSpriteInner(coat);
+      });
+    }
+  } else {
+    stage.dataset.scene = '';
+    stage.innerHTML = treeSVG(p);
+  }
+  stage.classList.toggle('resting', false);
   $('tree-caption').textContent = isBreak ? t('treeBreak')
     : timer.status === 'idle' ? t('treeSeed')
     : pct >= 100 ? t('treeDone') : t('treeGrowing', { pct });
@@ -460,6 +541,47 @@ function fillTimerSelects() {
   taskSel.value = tasks.some(tk => tk.id === timer.taskId) ? timer.taskId : '';
 }
 
+// ── Focus length picker: 25 / 45 / 60 minutes or your own ──
+const FOCUS_PRESETS = [25, 45, 60];
+let customOpen = false;
+function renderFocusLengths() {
+  const box = $('focus-lengths');
+  if (!box) return;
+  const show = timer.mode === 'focus';
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  const cur = Number(settings.pomodoro.focus) || 25;
+  const locked = timer.status !== 'idle';
+  const isCustom = !FOCUS_PRESETS.includes(cur);
+  box.innerHTML = FOCUS_PRESETS.map(m =>
+    `<button class="focus-len ${m === cur ? 'active' : ''}" data-min="${m}" ${locked ? 'disabled' : ''}>${m} ${esc(t('minShort'))}</button>`).join('')
+    + `<button class="focus-len ${isCustom ? 'active' : ''}" data-min="custom" ${locked ? 'disabled' : ''}>${isCustom ? `${cur} ${esc(t('minShort'))}` : esc(t('customLen'))}</button>`
+    + (customOpen && !locked ? `<span class="focus-custom"><input type="number" min="1" max="180" class="select-field" id="focus-custom-input" value="${cur}" aria-label="${esc(t('customLen'))}" /><button class="btn btn-primary btn-sm" id="focus-custom-ok">OK</button></span>` : '');
+  box.querySelectorAll('.focus-len').forEach(b => b.addEventListener('click', () => {
+    if (timer.status !== 'idle') return;
+    if (b.dataset.min === 'custom') { customOpen = !customOpen; renderFocusLengths(); $('focus-custom-input')?.focus(); return; }
+    customOpen = false;
+    setFocusLength(Number(b.dataset.min));
+  }));
+  const ok = () => {
+    const n = Math.round(Number($('focus-custom-input').value));
+    if (!n || n < 1 || n > 180) { toast(t('customLenInvalid'), '⚠️'); return; }
+    customOpen = false;
+    setFocusLength(n);
+  };
+  $('focus-custom-ok')?.addEventListener('click', ok);
+  $('focus-custom-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+}
+
+async function setFocusLength(min) {
+  if (min === Number(settings.pomodoro.focus)) { renderTimer(); return; }
+  try {
+    await saveSettings({ ...settings, pomodoro: { ...settings.pomodoro, focus: min } });
+    toast(t('focusLenSet', { min }), '⏱️');
+  } catch (e) { toast(t('saveFailed', { msg: e.message }), '⚠️'); }
+  renderTimer();
+}
+
 function renderTimer() {
   if (!$('timer-card')) return;
   const p = settings.pomodoro;
@@ -476,6 +598,7 @@ function renderTimer() {
   const goalMin = p.dailyGoalHours * 60;
   $('today-study-text').textContent = t('todayStudy', { min: todayMin, goal: p.dailyGoalHours });
   $('today-study-bar').style.width = `${goalMin ? Math.min(100, (todayMin / goalMin) * 100) : 0}%`;
+  renderFocusLengths();
   renderForest();
   lastTreeKey = '';
   renderTimerTime();

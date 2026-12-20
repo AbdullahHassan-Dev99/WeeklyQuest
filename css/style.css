@@ -2198,3 +2198,47 @@ html[data-theme="cyberpunk"] {
   --prio-medium:   #139386;
   --prio-low:      #5f8f88;
 }
+
+/* ── Break scene: apple falls, a cat walks in, takes it and leaves (9s loop) ── */
+.break-scene .brk-apple { animation: brk-apple 9s linear infinite; }
+.break-scene .brk-cat { animation: brk-cat 9s linear infinite; }
+.break-scene .brk-cat-apple { animation: brk-cat-apple 9s steps(1) infinite; }
+.break-scene .leg-a { animation: brk-leg 0.32s steps(1) infinite; }
+.break-scene .leg-b { animation: brk-leg 0.32s steps(1) infinite reverse; }
+@keyframes brk-apple {
+  0%, 8%   { transform: translate(136px, 48px); opacity: 1; }
+  10%      { transform: translate(137px, 48px); }
+  12%      { transform: translate(135px, 48px); }
+  14%      { transform: translate(136px, 48px); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  24%      { transform: translate(136px, 144px); }
+  26%      { transform: translate(136px, 138px); }
+  28%, 56% { transform: translate(136px, 144px); opacity: 1; }
+  57%, 100% { transform: translate(136px, 144px); opacity: 0; }
+}
+@keyframes brk-cat {
+  0%, 26%  { transform: translate(-60px, 128px); }
+  54%, 60% { transform: translate(92px, 128px); }
+  96%, 100% { transform: translate(220px, 128px); }
+}
+@keyframes brk-cat-apple {
+  0%   { opacity: 0; }
+  57%  { opacity: 1; }
+  99%  { opacity: 0; }
+}
+@keyframes brk-leg { 0% { opacity: 1; } 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .break-scene .brk-apple, .break-scene .brk-cat, .break-scene .brk-cat-apple, .break-scene .leg-a, .break-scene .leg-b { animation: none; }
+  .break-scene .brk-cat, .break-scene .leg-b { display: none; }
+}
+
+/* Focus length picker */
+.focus-lengths { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 12px; }
+.focus-len {
+  padding: 5px 12px; border: 2px solid var(--px-ink, #000); background: var(--bg-base);
+  color: var(--text-secondary); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.focus-len:hover:not(:disabled) { color: var(--text-primary); }
+.focus-len.active { background: var(--neon-gold); color: var(--px-ink, #000); }
+.focus-len:disabled:not(.active) { opacity: 0.4; cursor: not-allowed; }
+.focus-custom { display: inline-flex; gap: 6px; align-items: center; }
+.focus-custom input { width: 80px; padding: 5px 8px; }
