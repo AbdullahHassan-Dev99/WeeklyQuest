@@ -10,6 +10,7 @@ import { settings, saveSettings, calcLevel } from './settings.js';
 import { getLang } from './i18n.js';
 import { toISODate, todayISO, addDays, daysUntil, parseISODate, startOfWeek } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
+import { toContent } from './ai-files.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
@@ -119,7 +120,7 @@ function compact() {
  * Returns { ok: true } when Claude answered (or something already changed),
  * or { ok: false, error } so the caller can fall back to the basic assistant.
  */
-export async function claudeTurn(text, ui) {
+export async function claudeTurn(text, ui, files = []) {
   const L = ui.lang || lang();
   if (convo.length && Date.now() - lastAt > IDLE_RESET_MS) resetClaude();
   if (convo.length > MAX_MESSAGES || JSON.stringify(convo).length > MAX_CHARS) compact();
@@ -127,7 +128,9 @@ export async function claudeTurn(text, ui) {
   const extra = [];
   if (carry) extra.push({ type: 'text', text: carry });
   if (note) extra.push({ type: 'text', text: `<app_note>${note}</app_note>` });
-  convo.push({ role: 'user', content: [...extra, { type: 'text', text: appState() }, { type: 'text', text }] });
+  const fileBlocks = toContent(files);
+  const said = text || (files.length ? '(Look at the attached file(s).)' : '');
+  convo.push({ role: 'user', content: [...extra, { type: 'text', text: appState() }, ...fileBlocks, { type: 'text', text: said }] });
   const undo = [];
   let ran = 0;
   const stopTyping = ui.typing();
@@ -168,6 +171,8 @@ export async function claudeTurn(text, ui) {
   } finally {
     stopTyping();
     lastAt = Date.now();
+    // Pictures are big: after this turn, keep only a note that one was sent
+    if (convo[base]) convo[base].content = convo[base].content.map(b => b.type === 'image' ? { type: 'text', text: '[an image the user sent earlier]' } : b);
   }
 }
 
@@ -282,6 +287,7 @@ function appState() {
     `timer: ${timerText()} · focus ${P.focus} min, short break ${P.shortBreak}, long break ${P.longBreak} every ${P.longEvery} sessions`,
     `studied: today ${minutesOn(today)} min (daily goal ${P.dailyGoalHours} h) · this week ${minutesInDays(week)} min`,
     `subjects: ${subjects.join(' · ') || 'none'}`,
+    `saved commands: ${skillsList().length ? '\n' + skillsList().map((k, i) => `k${i + 1} "${clip(k.name, 60)}" · when the user says: ${k.triggers.map(t => `"${clip(t, 60)}"`).join(' / ')} · do: ${clip(k.steps, 1200)}`).join('\n') : 'none'}`,
     `upcoming exams: ${exams.length ? '\n' + exams.join('\n') : 'none'}`,
     `tasks (pending ones from the last 14 days, and all from today to ${end}):`,
     shown.length ? shown.map(taskRow).join('\n') : 'none',
@@ -294,6 +300,15 @@ function appState() {
 //  TOOLS (names and schemas live in worker/src/prompt.js)
 // ══════════════════════════════════════════════════════
 class ToolError extends Error {}
+
+// Saved commands ("skills"): kept in the user's settings so they sync across devices
+const skillsList = () => (Array.isArray(settings.assistant?.skills) ? settings.assistant.skills : [])
+  .filter(k => k && k.name && Array.isArray(k.triggers) && k.steps);
+async function saveSkills(list) {
+  const next = JSON.parse(JSON.stringify(settings));
+  next.assistant.skills = list;
+  await saveSettings(next);        // an empty list falls back to the default, which is empty too
+}
 const PRIORITIES = ['low', 'medium', 'high', 'critical'];
 const nrm = s => String(s ?? '').toLowerCase().normalize('NFKC').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 const bare = s => nrm(s).replace(/^ال/, '');
@@ -632,6 +647,33 @@ const TOOLS = {
       done.push(`language ${a.language}`);
     }
     return done.length ? 'Saved: ' + done.join(', ') + '.' : 'Nothing changed (already set that way).';
+  },
+
+  async manage_skill(a, undo) {
+    const list = skillsList();
+    const before = JSON.parse(JSON.stringify(list));
+    const key = nrm(a.name || '');
+    const i = list.findIndex(k => nrm(k.name) === key || (a.skill_id && `k${list.indexOf(k) + 1}` === String(a.skill_id).toLowerCase()));
+    let msg;
+    if (a.action === 'delete') {
+      if (i < 0) throw new ToolError('No saved command with that name.');
+      msg = `Deleted the saved command "${list[i].name}".`;
+      list.splice(i, 1);
+    } else if (a.action === 'save') {
+      const name = String(a.name || '').trim().slice(0, 60);
+      const triggers = (Array.isArray(a.triggers) ? a.triggers : [a.triggers]).map(t => String(t || '').trim().slice(0, 80)).filter(Boolean).slice(0, 6);
+      const steps = String(a.instructions || '').trim().slice(0, 1500);
+      if (!name || !triggers.length || !steps) throw new ToolError('save needs name, triggers and instructions.');
+      const k = { name, triggers, steps };
+      if (i >= 0) { list[i] = k; msg = `Updated the saved command "${name}".`; }
+      else {
+        if (list.length >= 30) throw new ToolError('There are already 30 saved commands; delete one first.');
+        list.push(k); msg = `Saved the command "${name}".`;
+      }
+    } else throw new ToolError('action must be save or delete');
+    await saveSkills(list);
+    undo.push(() => saveSkills(before));
+    return msg;
   },
 
   open_page(a) {

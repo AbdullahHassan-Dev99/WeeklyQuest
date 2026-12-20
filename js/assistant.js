@@ -12,6 +12,7 @@ import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from 
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
 import { claudeReady, claudeTurn, claudeText, whyText, resetClaude } from './assistant-claude.js';
+import { readAttachment, FileError, ACCEPT as FILE_ACCEPT, MAX_FILES, MAX_FILE_MB } from './ai-files.js';
 import { funInit, funRoute, gameTurn, endGame, gamesMenu, notUnderstood, teachRoute, aliasOf, loadReminders, stopReminders, remindIn, randomFact } from './assistant-fun.js';
 
 const $ = id => document.getElementById(id);
@@ -22,6 +23,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // ══════════════════════════════════════════════════════
 const TX = {
   en: {
+    fileNeedsAi: 'To send pictures and files, turn on "Let the AI answer" in Settings → Assistant.', fileReading: 'Reading {name}…', fileTooBig: '{name} is bigger than {mb} MB.', fileType: 'I can\'t read {name}. Send a picture, PDF, Word (.docx) or text file.', fileOldDoc: '{name} is an old Word file (.doc). Save it as .docx and send it again.', fileFailed: 'Couldn\'t read {name}.', fileMax: 'Up to {n} files per message.', fileRemove: 'Remove',
     title: 'Assistant', ph: 'Tell me what to do…', send: 'Send', clear: 'Clear chat', close: 'Close',
     hello: 'Hi {name}! Tell me what to do on the site and I\'ll do it. Type <b>help</b> to see what I understand.',
     notUnderstood: 'I didn\'t get that. Try one of these, or type <b>help</b>:',
@@ -99,6 +101,7 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
     whoAmI: 'I\'m the WeeklyQuest assistant 🤖. I work inside this site only: I add and change your tasks, subjects and exams, run the timer, log study time and make study plans. Type <b>help</b> to see examples.',
   },
   ar: {
+    fileNeedsAi: 'عشان تبعت صور وملفات، شغّل "خلي الـ AI يرد" من الإعدادات ← المساعد.', fileReading: 'بقرا {name}…', fileTooBig: '{name} أكبر من {mb} ميجا.', fileType: 'مش هقدر أقرا {name}. ابعت صورة أو PDF أو Word (.docx) أو ملف نصي.', fileOldDoc: '{name} ملف Word قديم (.doc). احفظه .docx وابعته تاني.', fileFailed: 'معرفتش أقرا {name}.', fileMax: 'لحد {n} ملفات في الرسالة.', fileRemove: 'شيل',
     title: 'المساعد', ph: 'قولي أعمل إيه…', send: 'ابعت', clear: 'امسح المحادثة', close: 'قفل',
     hello: 'أهلاً يا {name}! قولي عايز تعمل إيه في الموقع وأنا أعمله. اكتب <b>مساعدة</b> تشوف أنا بفهم إيه.',
     notUnderstood: 'مفهمتش قصدك. جرب حاجة من دول، أو اكتب <b>مساعدة</b>:',
@@ -3038,26 +3041,66 @@ function chipBtn(text) {
   return b;
 }
 
+// ── Attachments waiting to be sent with the next message ──
+let pendingFiles = [];          // [{ name, blocks, thumb }]
+let filesReading = 0;
+function renderPending() {
+  const box = $('ai-files');
+  box.classList.toggle('hidden', !pendingFiles.length && !filesReading);
+  box.innerHTML = '';
+  pendingFiles.forEach((f, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'ai-file-chip';
+    chip.innerHTML = (f.thumb ? `<img src="${f.thumb}" alt="">` : '<span class="ai-file-ico">📄</span>') + `<span class="ai-file-name" dir="auto">${esc(f.name)}</span>`;
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'ai-file-x'; x.textContent = '✕'; x.title = tr('fileRemove');
+    x.addEventListener('click', () => { pendingFiles.splice(i, 1); renderPending(); });
+    chip.appendChild(x);
+    box.appendChild(chip);
+  });
+  if (filesReading) { const r = document.createElement('div'); r.className = 'ai-file-chip filesReading'; r.textContent = '⏳'; box.appendChild(r); }
+}
+async function addFiles(list) {
+  if (!claudeReady()) { say(esc(tr('fileNeedsAi'))); return; }
+  for (const file of list) {
+    if (pendingFiles.length + filesReading >= MAX_FILES) { say(esc(tr('fileMax', { n: MAX_FILES }))); break; }
+    filesReading++; renderPending();
+    try {
+      const blocks = await readAttachment(file);
+      const img = blocks.find(b => b.kind === 'image');
+      pendingFiles.push({ name: file.name, blocks, thumb: img ? img.url : '' });
+    } catch (e) {
+      const k = e instanceof FileError ? e.message : 'failed';
+      say(esc(tr({ too_big: 'fileTooBig', type: 'fileType', old_doc: 'fileOldDoc' }[k] || 'fileFailed', { name: file.name, mb: MAX_FILE_MB })));
+      if (!(e instanceof FileError)) console.error('attach', e);
+    } finally { filesReading--; renderPending(); }
+  }
+}
+
 let busy = false;
 async function submit(text) {
   text = (text || '').trim();
-  if (!text || busy) return;
+  if (busy || filesReading) return;
+  const files = pendingFiles.splice(0);
+  if (!text && !files.length) return;
   busy = true;
+  renderPending();
   $('ai-input').value = '';
   const shown = text;
   text = franco(text) || text;      // "3amel eh" → "عامل ايه"
   // Reply in the language the user wrote in; "50" or "👍" keeps the language we were talking in
   L = /[؀-ۿ]/.test(text) ? 'ar' : /[a-z]/i.test(text) ? 'en' : L;
-  addMsg('me', esc(shown));
+  addMsg('me', (files.length ? `<div class="ai-msg-files">${files.map(f => f.thumb ? `<img src="${f.thumb}" alt="${esc(f.name)}">` : `<span class="ai-msg-file">📄 ${esc(f.name)}</span>`).join('')}</div>` : '') + esc(shown));
   renderChips();
   $('ai-input').placeholder = tr('ph');
   try {
     // Claude answers when it's switched on; this helper is the fallback
     if (claudeReady()) {
       question = null; queue = [];
-      const res = await claudeTurn(shown, claudeUi());
+      const res = await claudeTurn(shown, claudeUi(), files.flatMap(f => f.blocks));
       if (res.ok) return;
       say(`<span class="ai-sub">${esc(claudeText(L, 'fallback', { why: whyText(res.error, L) }))}</span>`);
+      if (!text) return;               // only files: the basic assistant can't read them
     }
     // Answering a question I asked?
     if (question) {
@@ -3168,6 +3211,16 @@ export function initAssistant() {
   $('ai-close').addEventListener('click', closeAssistant);
   $('ai-clear').addEventListener('click', () => { lastAction = null; question = null; queue = []; lastTaskId = null; endGame(); resetClaude(); greet(); });
   $('ai-form').addEventListener('submit', e => { e.preventDefault(); submit($('ai-input').value); });
+  $('ai-file').accept = FILE_ACCEPT;
+  $('ai-attach').addEventListener('click', () => { if (!claudeReady()) { say(esc(tr('fileNeedsAi'))); return; } $('ai-file').click(); });
+  $('ai-file').addEventListener('change', e => { const l = [...e.target.files]; e.target.value = ''; addFiles(l); });
+  // Paste a screenshot straight into the chat, or drop files on it
+  $('ai-input').addEventListener('paste', e => {
+    const fl = [...(e.clipboardData?.files || [])];
+    if (fl.length) { e.preventDefault(); addFiles(fl); }
+  });
+  $('ai-panel').addEventListener('dragover', e => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
+  $('ai-panel').addEventListener('drop', e => { const fl = [...(e.dataTransfer?.files || [])]; if (fl.length) { e.preventDefault(); addFiles(fl); } });
   $('ai-input').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeAssistant(); } });
   on('settings', () => { applyUiText(); applyVisibility(); });
   applyVisibility();

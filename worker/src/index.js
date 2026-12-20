@@ -8,7 +8,9 @@ import { SYSTEM, TOOLS } from './prompt.js';
 import { askGemini, ProviderError } from './gemini.js';
 
 const GOOGLE_JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-const MAX_BODY_CHARS = 600_000;
+const MAX_BODY_CHARS = 12_000_000;      // room for a few pictures (base64)
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_IMAGE_CHARS = 4_000_000;
 const MAX_MESSAGES = 160;
 const PER_MINUTE = 30;                    // requests per user per minute (per worker instance)
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -222,15 +224,20 @@ function checkMessages(messages) {
       return { role: 'user', content: m.content.map((b, j) => {
         const at = `messages.${i}.content.${j}`;
         if (b?.type === 'text') {
-          if (!isStr(b.text, 40_000) || !b.text) fail(`${at}: bad text.`);
+          if (!isStr(b.text, 60_000) || !b.text) fail(`${at}: bad text.`);
           return { type: 'text', text: b.text };
+        }
+        if (b?.type === 'image') {
+          const src = b.source || {};
+          if (src.type !== 'base64' || !IMAGE_TYPES.includes(src.media_type) || !isStr(src.data, MAX_IMAGE_CHARS) || !src.data) fail(`${at}: bad image.`);
+          return { type: 'image', source: { type: 'base64', media_type: src.media_type, data: src.data } };
         }
         if (b?.type === 'tool_result') {
           if (!isStr(b.tool_use_id, 200) || !isStr(b.content, 40_000)) fail(`${at}: bad tool_result.`);
           return b.is_error ? { type: 'tool_result', tool_use_id: b.tool_use_id, content: b.content, is_error: true }
             : { type: 'tool_result', tool_use_id: b.tool_use_id, content: b.content };
         }
-        return fail(`${at}: only text and tool_result blocks are allowed from the user.`);
+        return fail(`${at}: only text, image and tool_result blocks are allowed from the user.`);
       }) };
     }
     // Assistant turns are replayed exactly as the API returned them

@@ -15,29 +15,30 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Press+Start+2P&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=2026-12-20v" />
+  <link rel="stylesheet" href="css/style.css?v=2026-12-20za" />
   <!-- Version every module so a browser never mixes new HTML with old cached JS.
        Bump the version (?v=) on each release. -->
   <script type="importmap">
 {
     "imports": {
-      "./js/admin.js": "./js/admin.js?v=2026-12-20v",
-      "./js/app.js": "./js/app.js?v=2026-12-20v",
-      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-20v",
-      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-20v",
-      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-20v",
-      "./js/assistant.js": "./js/assistant.js?v=2026-12-20v",
-      "./js/attachments.js": "./js/attachments.js?v=2026-12-20v",
-      "./js/dates.js": "./js/dates.js?v=2026-12-20v",
-      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-20v",
-      "./js/guide.js": "./js/guide.js?v=2026-12-20v",
-      "./js/i18n.js": "./js/i18n.js?v=2026-12-20v",
-      "./js/notify.js": "./js/notify.js?v=2026-12-20v",
-      "./js/partner.js": "./js/partner.js?v=2026-12-20v",
-      "./js/settings.js": "./js/settings.js?v=2026-12-20v",
-      "./js/stats.js": "./js/stats.js?v=2026-12-20v",
-      "./js/store.js": "./js/store.js?v=2026-12-20v",
-      "./js/study.js": "./js/study.js?v=2026-12-20v"
+      "./js/admin.js": "./js/admin.js?v=2026-12-20za",
+      "./js/ai-files.js": "./js/ai-files.js?v=2026-12-20za",
+      "./js/app.js": "./js/app.js?v=2026-12-20za",
+      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-20za",
+      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-20za",
+      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-20za",
+      "./js/assistant.js": "./js/assistant.js?v=2026-12-20za",
+      "./js/attachments.js": "./js/attachments.js?v=2026-12-20za",
+      "./js/dates.js": "./js/dates.js?v=2026-12-20za",
+      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-20za",
+      "./js/guide.js": "./js/guide.js?v=2026-12-20za",
+      "./js/i18n.js": "./js/i18n.js?v=2026-12-20za",
+      "./js/notify.js": "./js/notify.js?v=2026-12-20za",
+      "./js/partner.js": "./js/partner.js?v=2026-12-20za",
+      "./js/settings.js": "./js/settings.js?v=2026-12-20za",
+      "./js/stats.js": "./js/stats.js?v=2026-12-20za",
+      "./js/store.js": "./js/store.js?v=2026-12-20za",
+      "./js/study.js": "./js/study.js?v=2026-12-20za"
     }
   }
   </script>
@@ -861,7 +862,10 @@
     </div>
     <div id="ai-messages" class="ai-messages"></div>
     <div id="ai-chips" class="ai-chips"></div>
+    <div id="ai-files" class="ai-files hidden"></div>
     <form id="ai-form" class="ai-form" autocomplete="off">
+      <button id="ai-attach" class="ai-attach" type="button" title="Attach a picture or file" aria-label="Attach a picture or file">📎</button>
+      <input id="ai-file" type="file" multiple hidden />
       <input id="ai-input" type="text" placeholder="Tell me what to do…" enterkeyhint="send" />
       <button id="ai-send" class="btn btn-primary" type="submit">➤</button>
     </form>

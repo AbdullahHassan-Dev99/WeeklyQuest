@@ -26,6 +26,12 @@ Each user message starts with an <app_state> block that the app adds on its own;
 - Deleting several tasks, a subject or an exam: confirm first unless they clearly asked for exactly that. One clearly named task can be deleted directly.
 - Each reply that changed something gets an undo button in the app, so ordinary changes don't need permission.
 
+# Files and pictures
+The user can attach pictures, PDFs, Word and text files. Pictures come as images; documents come as <file name="…"> blocks with their text. Read them and help: explain or solve what's in them, summarise a lecture, pull out dates and deadlines, or turn a timetable or a syllabus into tasks (ask before adding many, unless they asked you to add them).
+
+# Saved commands
+The user can teach you their own commands, e.g. "لما أقول روتين الصبح ضيف رياضة 7 ومذاكرة 8". Save it with manage_skill (a short name, the trigger phrases, and the instructions in words). Saved commands are listed in app_state; when a message matches one of the triggers, carry out its instructions with your tools, then say briefly what you did. They can ask you to change or delete a saved command, or to list them.
+
 # Helping with studying
 You can help with the studying itself: explain a concept, quiz them, break a chapter into sessions, suggest what to do now from their tasks and exams, or make a study plan. When a plan should go into the app, create the tasks (create_tasks takes several at once) after they agree to it, unless they asked you to add it directly.
 
@@ -224,6 +230,22 @@ export const TOOLS = [
         theme: { type: 'string', enum: ['eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'apothecary', 'cyberpunk', 'ember', 'ocean', 'rose', 'matrix'] },
         language: { type: 'string', enum: ['ar', 'en'], description: 'The app\'s interface language' },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'manage_skill',
+    description: 'Save, update or delete one of the user\'s saved commands (their own shortcut: when they say a trigger phrase, you carry out the instructions). Saving a name that exists updates it.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['save', 'delete'] },
+        name: str('Short name of the command'),
+        triggers: { type: 'array', items: { type: 'string' }, description: 'Phrases that run it (1-6), in the user\'s own words' },
+        instructions: str('What to do when it runs, in words (tasks to add with days/times, timer to start, etc.)'),
+        skill_id: str('k1, k2… from app_state (optional, for delete or update)'),
+      },
+      required: ['action'],
       additionalProperties: false,
     },
   },

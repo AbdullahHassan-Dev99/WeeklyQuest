@@ -56,7 +56,13 @@ export function toOpenAI(messages) {
         out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: b.is_error ? `ERROR: ${b.content}` : b.content });
       }
       const text = m.content.filter(b => b.type === 'text').map(b => b.text).join('\n\n');
-      if (text) out.push({ role: 'user', content: text });
+      const images = m.content.filter(b => b.type === 'image');
+      if (images.length) {
+        out.push({ role: 'user', content: [
+          ...(text ? [{ type: 'text', text }] : []),
+          ...images.map(b => ({ type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } })),
+        ] });
+      } else if (text) out.push({ role: 'user', content: text });
     } else {
       const text = m.content.filter(b => b.type === 'text').map(b => b.text).join('\n\n');
       const calls = m.content.filter(b => b.type === 'tool_use').map(b => ({
