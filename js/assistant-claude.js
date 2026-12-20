@@ -28,6 +28,7 @@ const TX = {
     hello: 'أهلاً {name} 👋 أنا المساعد الذكي بتاع الموقع. اتكلم معايا عادي: أضيفلك مهام، أنظملك يومك، أشغل التايمر، أو نذاكر سوا.',
     undo: 'تراجع', undid: '↩️ رجّعت اللي اتعمل.',
     refused: 'معلش، مش هقدر أساعد في دي. جرب تسألني بطريقة تانية.',
+    stopped: '⏹️ وقفت.', stoppedDid: '⏹️ وقفت. اللي اتعمل قبل ما توقف:',
     empty: 'تمام 👍', doneNoText: 'تمام، خلصت ✅',
     tooManySteps: 'الطلب ده محتاج خطوات كتير، وقفت عند هنا. قولي أكمل لو عايز.',
     fallback: '⚠️ {why}. هرد عليك بالمساعد العادي.',
@@ -51,6 +52,7 @@ const TX = {
     hello: 'Hi {name} 👋 I\'m the app\'s AI assistant. Just talk to me: I can add tasks, plan your day, run the timer, or study with you.',
     undo: 'Undo', undid: '↩️ Undone.',
     refused: 'Sorry, I can\'t help with that one. Try asking another way.',
+    stopped: '⏹️ Stopped.', stoppedDid: '⏹️ Stopped. Done before you stopped:',
     empty: 'OK 👍', doneNoText: 'Done ✅',
     tooManySteps: 'That needs a lot of steps, so I stopped here. Say "continue" if you want me to go on.',
     fallback: '⚠️ {why}. Answering with the basic assistant.',
@@ -139,6 +141,7 @@ export async function claudeTurn(text, ui, files = []) {
   const undo = [];
   let ran = 0;
   made = [];
+  stopped = false;
   // Big job → the worker uses a stronger model. Follow-ups like "يلا" / "كلو" keep it on while files are in this chat.
   const bigWords = /pdf|بي ?دي ?اف|ملف|ملخص|شيت|study ?pack|summary|sheet|mock|exam|امتحان|quiz|rules|قواعد|شرح|explain|lecture|محاضر/i;
   const hasFiles = convo.some(m => Array.isArray(m.content) && m.content.some(b => (b.type === 'text' && /^(<file |\[an image the user sent)/.test(b.text || '')) || b.type === 'image'));
@@ -159,7 +162,7 @@ export async function claudeTurn(text, ui, files = []) {
       convo.push({ role: 'assistant', content: res.stop_reason === 'max_tokens' ? content.filter(b => b.type !== 'tool_use') : content });
       if (res.stop_reason === 'tool_use' && calls.length) {
         const results = [];
-        for (const c of calls) { results.push(await runTool(c, undo)); ran++; }
+        for (const c of calls) { if (stopped) throw new ClaudeError('stopped', 'stopped'); results.push(await runTool(c, undo)); ran++; }
         convo.push({ role: 'user', content: results });
         continue;
       }
@@ -172,6 +175,10 @@ export async function claudeTurn(text, ui, files = []) {
     return { ok: true };
   } catch (error) {
     convo.length = base;               // forget the unfinished turn
+    if (error?.kind === 'stopped') {
+      ui.reply(esc(claudeText(L, ran ? 'stoppedDid' : 'stopped')) + pdfLinks(), undoButtons(undo, L));
+      return { ok: true, stopped: true };
+    }
     if (error?.kind === 'too_long') resetClaude();
     if (ran) {                         // things already changed: don't run it again with the basic assistant
       ui.reply(esc(claudeText(L, 'halfDone', { why: whyText(error, L) })) + pdfLinks(), undoButtons(undo, L));
@@ -210,6 +217,10 @@ class ClaudeError extends Error {
   constructor(kind, message, extra = {}) { super(message); this.kind = kind; Object.assign(this, extra); }
 }
 
+let current = null, stopped = false;  // the request in flight, and whether the user pressed Stop
+/** The Stop button: cancel the answer being written. */
+export function stopClaude() { stopped = true; current?.abort(); }
+export const wasStopped = () => stopped;
 let deep = false;                    // this turn is a big job (files / PDF / study material)
 async function callWorker(messages, retried = false) {
   const url = workerUrl();
@@ -217,7 +228,9 @@ async function callWorker(messages, retried = false) {
   if (!url) throw new ClaudeError('config', 'no worker link');
   if (!user) throw new ClaudeError('auth', 'signed out');
   const token = await user.getIdToken(retried);
+  if (stopped) throw new ClaudeError('stopped', 'stopped');
   const ctrl = new AbortController();
+  current = ctrl;
   const timer = setTimeout(() => ctrl.abort(), 150_000);
   let r;
   try {
@@ -228,10 +241,12 @@ async function callWorker(messages, retried = false) {
       signal: ctrl.signal,
     });
   } catch (e) {
-    throw new ClaudeError(ctrl.signal.aborted ? 'timeout' : 'network', e.message);
+    throw new ClaudeError(stopped ? 'stopped' : ctrl.signal.aborted ? 'timeout' : 'network', e.message);
   } finally { clearTimeout(timer); }
   let data = null;
-  try { data = await r.json(); } catch (e) { /* not JSON */ }
+  try { data = await r.json(); } catch (e) { if (stopped) throw new ClaudeError('stopped', 'stopped'); }
+  finally { if (current === ctrl) current = null; }
+  if (stopped) throw new ClaudeError('stopped', 'stopped');
   if (r.status === 401 && !retried) return callWorker(messages, true);   // token may have just expired
   if (!r.ok || !data || data.error) {
     const er = data?.error || {};

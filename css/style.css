@@ -2277,3 +2277,7 @@ html[data-theme="cyberpunk"] {
 .ai-pdf-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 7px 12px; border: 2px solid var(--border, #000); background: var(--accent, #c0392b); color: #fff !important; text-decoration: none; font-weight: 700; box-shadow: 3px 3px 0 rgba(0,0,0,.45); }
 .ai-pdf-link small { opacity: .8; font-weight: 400; }
 .ai-pdf-link + .ai-pdf-link { margin-inline-start: 6px; }
+
+/* ── Assistant: Send turns into Stop while answering ── */
+#ai-send.is-stop { background: #3a3a3a !important; color: #fff !important; }
+#ai-send.is-stop:hover { background: #222 !important; }
