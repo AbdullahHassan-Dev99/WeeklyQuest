@@ -2365,6 +2365,5 @@ html[data-theme="mono"] {
   --prio-high:     #cfcfcf;
   --prio-medium:   #9a9a9a;
   --prio-low:      #6a6a6a;
-  filter: grayscale(1);          /* emojis, pictures and any leftover colors turn grey too */
 }
 html[data-theme="mono"] .btn-primary, html[data-theme="mono"] .ai-me .ai-bubble { border: 2px solid #fff !important; }
