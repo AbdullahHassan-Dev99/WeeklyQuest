@@ -2369,3 +2369,4 @@ html[data-theme="mono"] {
 html[data-theme="mono"] .btn-primary, html[data-theme="mono"] .ai-me .ai-bubble { border: 2px solid #fff !important; }
 html[data-theme="mono"] .adm-kick { background: #fff !important; color: #000 !important; }
 html[data-theme="mono"] .adm-kick:hover { background: #d6d6d6 !important; }
+html[data-theme="mono"] .now-tip { color: #000 !important; }
