@@ -764,6 +764,8 @@ function renderTimetableGrid() {
       slot.className = 'time-slot';
       const here = timed.filter(tk => parseInt(tk.startTime, 10) === h);
       here.forEach(task => slot.appendChild(createTimetableQuestCard(task)));
+      // A task that runs past its first hour also shows in the hours it covers
+      timed.filter(tk => coversHour(tk, h)).forEach(task => slot.appendChild(createContinueChip(task)));
       // Clicking an empty part of an hour adds a task at that hour (works on phones too)
       slot.addEventListener('click', e => { if (e.target === slot) openAddTask(selectedDateKey, hourStr); });
       const addBtn = document.createElement('button');
@@ -776,6 +778,27 @@ function renderTimetableGrid() {
     }
     grid.appendChild(half);
   });
+}
+
+function coversHour(task, h) {
+  if (!task.startTime || !task.endTime) return false;
+  const [sh] = task.startTime.split(':').map(Number);
+  const [eh, em] = task.endTime.split(':').map(Number);
+  if (!(eh > sh)) return false;      // same hour or ends after midnight: only its first hour
+  return h > sh && (h < eh || (h === eh && em > 0));
+}
+function createContinueChip(task) {
+  const v = taskView(task);
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = `tt-continue ${task.done ? 'done' : ''}`;
+  chip.dataset.priority = v.prio;
+  const cat = categories.find(c => c.id === task.categoryId);
+  if (cat?.color) chip.style.setProperty('--cont-color', cat.color);
+  chip.innerHTML = `<span class="tt-continue-name">↳ ${escapeHtml(task.name)}</span><span class="tt-continue-time">${t('until', { time: task.endTime })}</span>`;
+  chip.title = `${task.name} · ${task.startTime} - ${task.endTime}`;
+  chip.addEventListener('click', e => { e.stopPropagation(); openEditTask(task); });
+  return chip;
 }
 
 function createTimetableQuestCard(task) {

@@ -2370,3 +2370,11 @@ html[data-theme="mono"] .btn-primary, html[data-theme="mono"] .ai-me .ai-bubble 
 html[data-theme="mono"] .adm-kick { background: #fff !important; color: #000 !important; }
 html[data-theme="mono"] .adm-kick:hover { background: #d6d6d6 !important; }
 html[data-theme="mono"] .now-tip { color: #000 !important; }
+
+/* By Hour: a long task also shows in the hours it covers */
+.tt-continue { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 2px 0; padding: 8px 12px;
+  background: color-mix(in srgb, var(--cont-color, var(--accent)) 22%, var(--bg-elevated)); border: 0; border-inline-start: 4px solid var(--cont-color, var(--accent));
+  color: var(--text-primary); font: inherit; font-size: .85rem; cursor: pointer; text-align: start; }
+.tt-continue:hover { filter: brightness(1.15); }
+.tt-continue.done .tt-continue-name { text-decoration: line-through; opacity: .7; }
+.tt-continue-time { opacity: .7; font-size: .78rem; white-space: nowrap; }
