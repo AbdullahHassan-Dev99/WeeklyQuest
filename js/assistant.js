@@ -7,13 +7,14 @@
 import { store, on } from './store.js';
 import { settings, calcLevel, saveSettings } from './settings.js';
 const calcLevelNum = xp => calcLevel(xp).level;
-import { getLang } from './i18n.js';
+import { getLang, fillText, arCount } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
-import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped, getChatState, setChatState } from './assistant-claude.js';
-import { loadChats, saveChat, deleteChat, snapshotHtml, canListen, canSpeak, listen, stopListening, isListening, speak, stopSpeaking } from './ai-extras.js';
-import { readAttachment, FileError, ACCEPT as FILE_ACCEPT, MAX_FILES, MAX_FILE_MB } from './ai-files.js';
+import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped, pauseTurn, getChatState, setChatState } from './assistant-claude.js';
+import { loadChats, saveChat, deleteChat, snapshotHtml, canListen, listen, stopListening, isListening } from './ai-extras.js';
+import { renderMath } from './ai-pdf.js';
+import { readAttachment, smallPicture, FileError, ACCEPT as FILE_ACCEPT, MAX_FILES, MAX_FILE_MB } from './ai-files.js';
 import { funInit, funRoute, gameTurn, endGame, gamesMenu, notUnderstood, teachRoute, aliasOf, loadReminders, stopReminders, remindIn, randomFact } from './assistant-fun.js';
 
 const $ = id => document.getElementById(id);
@@ -25,17 +26,17 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const TX = {
   en: {
     hist: 'History', histTitle: '🕘 Chat history', histEmpty: 'No saved chats yet.', histNew: '➕ New chat', histBack: '← Back', histDel: 'Delete', histDelAsk: 'Delete this chat?', histNote: 'Chats are kept on this device.', newChat: 'New chat',
-    mic: 'Speak — it keeps listening until you tap again', micLang: 'Voice language: tap to switch Arabic / English', micNo: 'Voice typing doesn\'t work in this browser. Use Chrome or Edge.', micDenied: 'Allow the microphone for this site (the 🔒 icon next to the address) and try again.', micErr: 'Couldn\'t hear you ({e}). Try again.', speakBtn: 'Read aloud', listening: 'Listening… speak now',
-    aiStop: 'Stop', aiBusy: '⏳ The AI is busy right now. I tried 3 times. Tap “Try again” in a bit (your files are kept).', aiFailed: '⚠️ The AI couldn\'t answer this time. Tap “Try again”.', aiRetry: '🔁 Try again',
+    mic: 'Speak — it keeps listening until you tap again', micLang: 'Voice language: tap to switch Arabic / English', micNo: 'Voice typing doesn\'t work in this browser. Use Chrome or Edge.', micDenied: 'Allow the microphone for this site (the 🔒 icon next to the address) and try again.', micErr: 'Couldn\'t hear you ({e}). Try again.', listening: 'Listening… speak now',
+    aiStop: 'Stop', aiBusy: '⏳ The AI is busy right now. Tap “Try again” in a bit (your message and files are kept).', aiFailed: '⚠️ {why}.', aiRetry: '🔁 Try again',
     slashCreate: 'Create skill', slashCreateSub: 'Save a command the assistant will remember', slashNone: 'No skill called that. Pick “Create skill” to make one.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ Edit skill', skIntro: 'A <b>skill</b> is a saved command. Give it a name, the words you\'ll say, and what the assistant should do. Later just type <b>/</b> and pick it, or say its words.',
     skName: 'Name', skNamePh: 'e.g. Morning routine', skTrig: 'When I say', skTrigPh: 'e.g. morning routine, good morning (comma between them)',
     skSteps: 'What it should do', skStepsPh: 'Write the steps like you\'d tell a person, e.g.\n1. Add gym at 7am today\n2. Add study at 8am for 2 hours\n3. Start a 45-minute pomodoro',
     skSave: 'Save skill', skCancel: 'Cancel', skDelete: 'Delete', skSaved: '✅ Saved the skill <b>{name}</b>. Type <b>/</b> to use it.', skDeleted: '🗑️ Deleted the skill <b>{name}</b>.',
-    skNeed: 'Write a name and what it should do.', skFull: 'You already have 30 skills. Delete one first.', skFail: 'Couldn\'t save the skill.', skNeedAi: 'Skills run with the AI. Turn on "Let the AI answer" in Settings → Assistant.',
+    skNeed: 'Write a name and what it should do.', skFull: 'You already have 30 skills. Delete one first.', skFail: 'Couldn\'t save the skill.', skNeedAi: 'Skills run with the AI. Turn on “Use the smart AI” in Settings → Assistant.',
     skEdit: 'Edit', skConfirmDel: 'Delete the skill “{name}”?',
-    fileNeedsAi: 'To send pictures and files, turn on "Let the AI answer" in Settings → Assistant.', fileReading: 'Reading {name}…', fileTooBig: '{name} is bigger than {mb} MB.', fileType: 'I can\'t read {name}. Send a picture, PDF, Word (.docx) or text file.', fileOldDoc: '{name} is an old Word file (.doc). Save it as .docx and send it again.', fileFailed: 'Couldn\'t read {name}.', fileMax: 'Up to {n} files per message.', fileRemove: 'Remove',
-    title: 'Assistant', ph: 'Tell me what to do…', send: 'Send', clear: 'Clear chat', close: 'Close',
+    fileNeedsAi: 'To send pictures and files, turn on “Use the smart AI” in Settings → Assistant.', fileReading: 'Reading {name}…', fileTooBig: '{name} is bigger than {mb} MB.', fileType: 'I can\'t read {name}. Send a picture, PDF, Word (.docx) or text file.', fileOldDoc: '{name} is an old Word file (.doc). Save it as .docx and send it again.', fileFailed: 'Couldn\'t read {name}.', fileMax: 'Up to {n} files per message.', fileRemove: 'Remove',
+    title: 'Assistant', ph: 'Tell me what to do…', send: 'Send', attach: 'Attach a picture or file', clear: 'Clear chat', close: 'Close',
     hello: 'Hi {name}! Tell me what to do on the site and I\'ll do it. Type <b>help</b> to see what I understand.',
     notUnderstood: 'I didn\'t get that. Try one of these, or type <b>help</b>:',
     asTask: '➕ Add it as a task',
@@ -47,7 +48,7 @@ const TX = {
     yes: 'Yes', no: 'No', cancelled: 'OK, cancelled.',
     moved: '✏️ Updated <b>{name}</b> — {changes}', nothingToChange: 'What should I change in <b>{name}</b>? Give a day, time or priority.',
     notFound: 'I couldn\'t find a task matching <b>{q}</b>.', whichOne: 'Which one?', needWhich: 'Which task? Write part of its name.',
-    listHead: '{when}: {n} task(s){filter}', listEmpty: 'Nothing on {when}{filter}.', pendingOnly: ' still to do',
+    listHead: '{when}: {n} tasks{filter}', listEmpty: 'Nothing on {when}{filter}.', pendingOnly: ' still to do',
     subjAdded: '📚 Added the subject <b>{name}</b>.', subjExists: 'You already have <b>{name}</b>.', subjNeedName: 'What\'s the subject called?',
     subjList: 'Your subjects: {list}', subjNone: 'You have no subjects yet. Say <i>add subject physics</i>.',
     examAdded: '📝 Added the exam <b>{name}</b> on {when}.', examNeedDate: 'When is the exam? e.g. <i>add exam physics on 20/12</i>',
@@ -59,11 +60,11 @@ const TX = {
     timerPaused: '⏸️ Timer paused.', timerStopped: '⏹️ Timer stopped.', timerIdle: 'The timer isn\'t running.',
     onTask: ' on <b>{name}</b>',
     logged: '✍️ Logged {min} min of study{subj}.', logNeedMin: 'How many minutes? e.g. <i>log 45 minutes physics</i>',
-    studied: '📊 You studied {time} {when}.', xpIs: '⚡ You have {xp} XP. Streak: 🔥 {streak} day(s).',
+    studied: '📊 You studied {time} {when}.', xpIs: '⚡ You have {xp} XP. Streak: 🔥 {streak} days.',
     planNeedExam: 'I need an exam to plan for. Add one first, e.g. <i>add exam physics on 20/12</i>',
     planTooLate: 'The exam <b>{name}</b> is too close to plan study days.',
-    planPreview: 'Plan for <b>{name}</b> ({when}): {n} session(s) of {min} min at {time}:',
-    planAdd: '✅ Add them', planAdded: '✅ Added {n} study session(s).', planSession: 'Study {name} ({i}/{n})', planReview: 'Final review: {name}',
+    planPreview: 'Plan for <b>{name}</b> ({when}): {n} sessions of {min} min at {time}:',
+    planAdd: '✅ Add them', planAdded: '✅ Added {n} sessions.', planSession: 'Study {name} ({i}/{n})', planReview: 'Final review: {name}',
     undo: '↩️ Undo', undoneAction: '↩️ Undone.', open: '✏️ Open', show: '📅 Show',
     error: '⚠️ Something went wrong: {msg}',
     at: 'at {t}', from: '{a}–{b}', prio: 'priority {p}', subject: 'subject {s}',
@@ -106,24 +107,24 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
     orType: 'Pick one, or type your answer.', didntGet: 'I didn\'t get that answer. Pick a button or try again.',
     skipRest: '⏭️ Defaults for the rest', noTime: 'No time', noSubject: 'No subject', noTask: 'No task', cancelQ: '✖ Cancel',
     afterTomorrow: 'After tomorrow', minutesN: '{n} min',
-    hiBack: 'Hi {name}! 👋', dayLine: 'Today you have {n} task(s), {left} still to do.', dayFree: 'Nothing planned for today yet.',
+    hiBack: 'Hi {name}! 👋', dayLine: 'Today you have {n} tasks, {left} still to do.', dayFree: 'Nothing planned for today yet.',
     nextExam: 'Next exam: <b>{name}</b> {days}.', whatNow: 'What should I do?',
     howAreYou: 'I\'m good, thanks! 😊', welcome: 'You\'re welcome! 🙌', bye: 'Bye {name}! 👋 Good luck.', okBack: 'OK 👍 Tell me if you need anything.',
     whoAmI: 'I\'m the WeeklyQuest assistant 🤖. I work inside this site only: I add and change your tasks, subjects and exams, run the timer, log study time and make study plans. Type <b>help</b> to see examples.',
   },
   ar: {
     hist: 'السجل', histTitle: '🕘 المحادثات القديمة', histEmpty: 'مفيش محادثات محفوظة لسه.', histNew: '➕ محادثة جديدة', histBack: '→ رجوع', histDel: 'امسح', histDelAsk: 'تمسح المحادثة دي؟', histNote: 'المحادثات محفوظة على الجهاز ده.', newChat: 'محادثة جديدة',
-    mic: 'اتكلم — بيفضل يسمع لحد ما تدوس تاني', micLang: 'لغة الصوت: دوس عشان تبدل عربي / English', micNo: 'الكلام بالصوت مش شغال في المتصفح ده. استعمل Chrome أو Edge.', micDenied: 'اسمح للمايك في الموقع (علامة 🔒 جنب العنوان) وجرب تاني.', micErr: 'مسمعتكش ({e}). جرب تاني.', speakBtn: 'اقرأها بصوت', listening: 'بسمعك… اتكلم',
-    aiStop: 'وقّف', aiBusy: '⏳ الـ AI عليه ضغط دلوقتي، جربت 3 مرات. دوس “جرب تاني” كمان شوية (الملفات محفوظة).', aiFailed: '⚠️ الـ AI مقدرش يرد المرة دي. دوس “جرب تاني”.', aiRetry: '🔁 جرب تاني',
+    mic: 'اتكلم — بيفضل يسمع لحد ما تدوس تاني', micLang: 'لغة الصوت: دوس عشان تبدل عربي / English', micNo: 'الكلام بالصوت مش شغال في المتصفح ده. استعمل Chrome أو Edge.', micDenied: 'اسمح للمايك في الموقع (علامة 🔒 جنب العنوان) وجرب تاني.', micErr: 'مسمعتكش ({e}). جرب تاني.', listening: 'بسمعك… اتكلم',
+    aiStop: 'وقّف', aiBusy: '⏳ الـ AI عليه ضغط دلوقتي. دوس “جرب تاني” كمان شوية (رسالتك وملفاتك محفوظين).', aiFailed: '⚠️ {why}.', aiRetry: '🔁 جرب تاني',
     slashCreate: 'Create skill', slashCreateSub: 'احفظ أمر المساعد يفتكره', slashNone: 'مفيش skill بالاسم ده. اختار “Create skill” عشان تعمل واحد.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ تعديل skill', skIntro: 'الـ <b>skill</b> أمر محفوظ: تديله اسم، والكلام اللي هتقوله، والمساعد يعمل إيه. بعد كده اكتب <b>/</b> واختاره، أو قول كلامه.',
     skName: 'الاسم', skNamePh: 'مثلاً روتين الصبح', skTrig: 'لما أقول', skTrigPh: 'مثلاً روتين الصبح، صباح الخير (افصل بفاصلة)',
     skSteps: 'يعمل إيه', skStepsPh: 'اكتب الخطوات كأنك بتقولها لحد، مثلاً:\n1. ضيف رياضة 7 الصبح النهارده\n2. ضيف مذاكرة 8 لمدة ساعتين\n3. شغّل pomodoro 45 دقيقة',
     skSave: 'احفظ', skCancel: 'إلغاء', skDelete: 'امسح', skSaved: '✅ حفظت الـ skill <b>{name}</b>. اكتب <b>/</b> عشان تستعمله.', skDeleted: '🗑️ مسحت الـ skill <b>{name}</b>.',
-    skNeed: 'اكتب الاسم والمساعد يعمل إيه.', skFull: 'عندك 30 skill خلاص. امسح واحد الأول.', skFail: 'معرفتش أحفظ الـ skill.', skNeedAi: 'الـ skills بتشتغل بالـ AI. شغّل "خلي الـ AI يرد" من الإعدادات ← المساعد.',
+    skNeed: 'اكتب الاسم والمساعد يعمل إيه.', skFull: 'عندك 30 skill خلاص. امسح واحد الأول.', skFail: 'معرفتش أحفظ الـ skill.', skNeedAi: 'الـ skills بتشتغل بالـ AI. شغّل “استخدم الـ AI الذكي” من الإعدادات ← المساعد.',
     skEdit: 'تعديل', skConfirmDel: 'تمسح الـ skill “{name}”؟',
-    fileNeedsAi: 'عشان تبعت صور وملفات، شغّل "خلي الـ AI يرد" من الإعدادات ← المساعد.', fileReading: 'بقرا {name}…', fileTooBig: '{name} أكبر من {mb} ميجا.', fileType: 'مش هقدر أقرا {name}. ابعت صورة أو PDF أو Word (.docx) أو ملف نصي.', fileOldDoc: '{name} ملف Word قديم (.doc). احفظه .docx وابعته تاني.', fileFailed: 'معرفتش أقرا {name}.', fileMax: 'لحد {n} ملفات في الرسالة.', fileRemove: 'شيل',
-    title: 'المساعد', ph: 'قولي أعمل إيه…', send: 'ابعت', clear: 'امسح المحادثة', close: 'قفل',
+    fileNeedsAi: 'عشان تبعت صور وملفات، شغّل “استخدم الـ AI الذكي” من الإعدادات ← المساعد.', fileReading: 'بقرا {name}…', fileTooBig: '{name} أكبر من {mb} ميجا.', fileType: 'مش هقدر أقرا {name}. ابعت صورة أو PDF أو Word (.docx) أو ملف نصي.', fileOldDoc: '{name} ملف Word قديم (.doc). احفظه .docx وابعته تاني.', fileFailed: 'معرفتش أقرا {name}.', fileMax: 'لحد {n} ملفات في الرسالة.', fileRemove: 'شيل',
+    title: 'المساعد', ph: 'قولي أعمل إيه…', send: 'ابعت', attach: 'ارفق صورة أو ملف', clear: 'امسح المحادثة', close: 'قفل',
     hello: 'أهلاً يا {name}! قولي عايز تعمل إيه في الموقع وأنا أعمله. اكتب <b>مساعدة</b> تشوف أنا بفهم إيه.',
     notUnderstood: 'مفهمتش قصدك. جرب حاجة من دول، أو اكتب <b>مساعدة</b>:',
     asTask: '➕ ضيفها كمهمة',
@@ -201,11 +202,7 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
   },
 };
 let L = 'en';
-const tr = (k, vars) => {
-  let s = TX[L][k] ?? TX.en[k] ?? k;
-  if (vars) for (const v in vars) s = s.split(`{${v}}`).join(vars[v]);
-  return s;
-};
+const tr = (k, vars) => fillText(TX[L][k] ?? TX.en[k] ?? k, vars);
 
 // ══════════════════════════════════════════════════════
 //  NORMALISING (character-for-character, so positions line up)
@@ -510,7 +507,7 @@ function whenText(task) {
 const catName = id => (store.categories || []).find(c => c.id === id)?.name;
 function fmtMinutes(min) {
   const h = Math.floor(min / 60), m = min % 60;
-  if (L === 'ar') return h ? `${h} ساعة${m ? ` و${m} دقيقة` : ''}` : `${m} دقيقة`;
+  if (L === 'ar') return [h && arCount(h, 'ساعة', true), (m || !h) && arCount(m, 'دقيقة', true)].filter(Boolean).join(' و');
   return h ? `${h}h${m ? ` ${m}m` : ''}` : `${m} min`;
 }
 
@@ -543,8 +540,9 @@ const isSkip = text => new RegExp(`^(?:${SKIP})$`).test(normText(text).replace(/
  * options: [{ label, value }]; parse(text) returns the value, or undefined if it isn't an answer.
  */
 function ask(html, options, parse, answer, { skipRest = null } = {}) {
-  const q = { parse, answer: v => answer(v) };
-  question = q;
+  // free: any text is an answer (a name, a note)
+  const q = { parse, answer: v => answer(v), free: !options.length };
+  question = q; yesNo = null;
   const take = fn => async () => { if (question === q) question = null; await fn(); await drain(); };
   const btns = options.map(o => ({ label: o.label, run: take(() => answer(o.value)) }));
   if (skipRest) btns.push({ label: tr('skipRest'), run: take(skipRest) });
@@ -562,7 +560,7 @@ function parseTimeAnswer(text) {
   return parseTime(new Ctx(text), { allowBare: 'number' }) || undefined;
 }
 const prioOptions = () => ['low', 'medium', 'high', 'critical'].map(p => ({ label: tr('prioNames')[p], value: p }));
-const parsePrioAnswer = text => parsePriority(new Ctx(text)) || undefined;
+const parsePrioAnswer = text => (isSkip(text) ? 'medium' : parsePriority(new Ctx(text)) || undefined);
 const subjOptions = () => [...(store.categories || []).slice(0, 8).map(x => ({ label: x.name, value: x.id })), { label: tr('noSubject'), value: null }];
 function parseSubjAnswer(text) {
   if (isSkip(text)) return null;
@@ -697,8 +695,7 @@ const MOOD_TX = {
 const mt = (k, vars) => {
   let v = MOOD_TX[L][k] ?? MOOD_TX.en[k];
   if (Array.isArray(v)) v = pick(v);
-  if (vars) for (const x in vars) v = v.split(`{${x}}`).join(vars[x]);
-  return v;
+  return fillText(v, vars);
 };
 
 const MOOD_ORDER = ['down', 'failed', 'stressed', 'sad', 'tired', 'distracted', 'lazy', 'bored', 'motivate', 'happy'];
@@ -1008,19 +1005,19 @@ const CHAT_TX = {
     luck: ['Good luck, {name} 🍀 You\'ve got this!', 'Fingers crossed 🍀 You\'ll do great.'],
     month: 'It\'s <b>{month}</b> 📅',
     examLuck: ' And for the <b>{name}</b> exam ({days}), good luck 💪',
-    leftLine: ' You still have {n} task(s) today, don\'t forget them 😉',
+    leftLine: ' You still have {n} tasks today, don\'t forget them 😉',
     lateLine: ' But you should be asleep by now 🌙',
     opinion: 'Honestly? You\'re doing well 💪 Level {lv} with {xp} XP{streak}.',
-    opinionDone: ' And you finished {n} task(s) today 👏',
+    opinionDone: ' And you finished {n} tasks today 👏',
     opinionNone: ' Finish one task today and you\'ll feel even better 😉',
     bFact: '🧠 Another fact', bHelp: '📖 Show examples', bRemindEat: '⏰ Remind me to study in 20 min', remindEat: 'Back to studying', bRemindDrink: '⏰ Remind me to drink in 1 hour', remindDrink: 'Drink water 💧', bNow: '🎯 What should I do now?', bPlay: '🎮 Play a game',
     me: 'You\'re <b>{full}</b> 😄 Level {lv} with {xp} XP{streak}.',
-    tomorrow: 'Tomorrow you have {n} task(s).',
+    tomorrow: 'Tomorrow you have {n} tasks.',
   },
 };
 function chatReply(id) {
   const T2 = CHAT_TX[L], name = firstName();
-  const fill = (s, v = {}) => Object.entries({ name, ...v }).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), s);
+  const fill = (s, v = {}) => fillText(s, { name, ...v });
   if (id === 'how') return say(`${fill(pick(T2.how))}<br>${daySummary()}`, [], true);
   if (id === 'wantJoke') return KBX.joke();
   if (id === 'fact') return say(fill(T2.fact, { fact: randomFact() }), [{ label: T2.bFact, run: () => chatReply('fact') }]);
@@ -1042,7 +1039,7 @@ function chatReply(id) {
   if (id === 'opinion') {
     const xp = store.profile?.totalXP || 0, s = computeStreak().streak;
     const doneToday = (store.tasks || []).filter(x => toISODate(x.dateKey) === todayISO() && x.done).length;
-    return say(fill(T2.opinion, { lv: calcLevelNum(xp), xp, streak: s ? (L === 'ar' ? `، وسلسلتك 🔥 ${s} يوم` : `, on a 🔥 ${s}-day streak`) : '' })
+    return say(fill(T2.opinion, { lv: calcLevelNum(xp), xp, streak: s ? (L === 'ar' ? `، وسلسلتك 🔥 ${arCount(s, 'يوم')}` : `, on a 🔥 ${s}-day streak`) : '' })
       + (doneToday ? fill(T2.opinionDone, { n: doneToday }) : T2.opinionNone));
   }
   if (id === 'phone' || id === 'back' || id === 'yes' || id === 'what') return say(`${fill(pick(T2[id]))}${id === 'back' ? ' ' + daySummary() : ''}`, [], true);
@@ -1061,7 +1058,7 @@ function chatReply(id) {
   if (id === 'me') {
     const xp = store.profile?.totalXP || 0, s = computeStreak().streak;
     const full = esc(store.profile?.displayName || store.user?.displayName || name);
-    return say(fill(T2.me, { full, lv: calcLevelNum(xp), xp, streak: s ? (L === 'ar' ? `، وسلسلتك 🔥 ${s} يوم` : `, on a 🔥 ${s}-day streak`) : '' }));
+    return say(fill(T2.me, { full, lv: calcLevelNum(xp), xp, streak: s ? (L === 'ar' ? `، وسلسلتك 🔥 ${arCount(s, 'يوم')}` : `, on a 🔥 ${s}-day streak`) : '' }));
   }
   if (id === 'sleep') {
     convo = { kind: 'sleep', at: Date.now() };
@@ -1087,11 +1084,11 @@ const FU = {
   en: {
     restTomorrow: 'OK, rest well today 💜 We\'ll pick it up tomorrow.',
     tomorrowOnly: 'Tomorrow 👍 What should I do for tomorrow?',
-    moveN: '📅 Move today\'s tasks to tomorrow ({n})', moved: '📅 Moved {n} task(s) to tomorrow. Now rest 😌', showTom: '⏰ Show tomorrow', addTom: '➕ Add a task for tomorrow',
+    moveN: '📅 Move today\'s tasks to tomorrow ({n})', moved: '📅 Moved {n} tasks to tomorrow. Now rest 😌', showTom: '⏰ Show tomorrow', addTom: '➕ Add a task for tomorrow',
     letsGo: 'Let\'s go 💪 Start with something small.', b10: '⏱️ Just 10 min', bEasy: '✨ Easiest task',
   },
 };
-const fu = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), FU[L][k]);
+const fu = (k, v = {}) => fillText(FU[L][k], v);
 
 /** What's left of a message once fillers, a day and a time are taken out. */
 function leftover(text) {
@@ -1221,8 +1218,7 @@ const SMART_TX = {
 };
 const st = (k, vars) => {
   let v = SMART_TX[L][k] ?? SMART_TX.en[k];
-  if (vars) for (const x in vars) v = v.split(`{${x}}`).join(vars[x]);
-  return v;
+  return fillText(v, vars);
 };
 
 // ── The last task we talked about, for "it", "دي", "خلصتها", "امسحها" ──
@@ -1286,7 +1282,7 @@ async function drain() {
 const KW = ['خلصت', 'امسح', 'احذف', 'الغي', 'انقل', 'ضيفلي', 'اضيف', 'سجلي', 'فكرني', 'ذكرني', 'وريني', 'اعرض', 'مهامي', 'تايمر', 'امتحان', 'امتحاناتي',
   'مذاكره', 'بومودورو', 'ساعدني', 'مساعده', 'عايز', 'عاوز', 'اجلها', 'خلصتها', 'امسحها',
   'delete', 'remove', 'finish', 'finished', 'complete', 'reschedule', 'postpone', 'schedule', 'remind', 'timer', 'pomodoro', 'tasks', 'exams', 'start'];
-const NOFIX = new Set(['remote', 'finnish', 'times', 'timed', 'tiger', 'timber', 'smart', 'stare', 'stars', 'stark', 'masks', 'tanks', 'talks', 'tacks', 'remain', 'starts',
+const NOFIX = new Set(['انزل', 'انزله', 'نزل', 'نزله', 'remote', 'finnish', 'times', 'timed', 'tiger', 'timber', 'smart', 'stare', 'stars', 'stark', 'masks', 'tanks', 'talks', 'tacks', 'remain', 'starts',
   'محتار', 'امسك', 'عارف', 'عايش', 'عاوزه', 'عايزه', 'خلصنا', 'مهامك', 'اللي', 'الغيت', 'دلوقتي', 'النهارده', 'امبارح', 'الجاي', 'عشان', 'علشان', 'كمان', 'ازاي', 'اذاي',
   'فاتني', 'خلصها', 'المذاكره', 'اكتب', 'افتح', 'ورايا', 'جدولي', 'ملاحظه', 'استني', 'كفايه', 'اذاكر', 'نذاكر', 'هذاكر', 'سلسلتي', 'الاستريك', 'الواجب', 'مذاكرتي', 'مهامي', 'امتحاني', 'تايمري', 'there', 'these', 'those', 'where', 'other', 'start', 'stars']);
 function near(a, b) { // Damerau distance ≤ 1, same first letter
@@ -1470,19 +1466,19 @@ const MORE_TX = {
   },
   en: {
     repAdded: '🔁 Added <b>{name}</b> {n} times: {when}{time}.', repDaily: 'every day from {a} to {b}', repDays: 'every {days} until {b}',
-    moveAllQ: 'Move {n} task(s) from {from} to {to}?', moveAllDone: '📅 Moved {n} task(s) to {to}.', nothingToMove: 'Nothing left {from} 👍',
-    doneAllQ: 'Mark {n} task(s) {when} as done?', doneAllDone: '✅ Marked {n} task(s) done (+{xp} XP) 🎉', nothingLeft: 'Nothing left {when} 🎉',
-    delDoneQ: 'Delete {n} finished task(s) {when}?', delAllQ: '⚠️ Delete ALL {n} task(s) {when}?', delAllDone: '🗑️ Deleted {n} task(s).', nothingToDel: 'Nothing to delete {when}.',
-    count: '{when} you have <b>{n}</b> task(s): {done} done, <b>{left}</b> left.', countNone: 'No tasks {when}.',
-    overdue: 'You missed <b>{n}</b> task(s) from earlier days:', overdueNone: 'Nothing overdue 👏 You\'re on track.', overdueMove: '📅 Move them to today',
-    week: '{title}: <b>{n}</b> task(s), {left} left.', weekThis: 'This week', weekNext: 'Next week', weekEmpty: 'No tasks {title}.',
-    prog: '<b>{when}</b>: you finished <b>{done}</b> of {total} task(s) (+{xp} XP){study}.', progStudy: ' and studied {time}', progNone: 'No tasks finished {when} yet. Let\'s start with something small 💪',
-    progBetter: 'Better than yesterday 📈', progWeek: '<b>This week</b>: <b>{done}</b> task(s) done (+{xp} XP), studied {time}. Best day: {best}.',
+    moveAllQ: 'Move {n} tasks from {from} to {to}?', moveAllDone: '📅 Moved {n} tasks to {to}.', nothingToMove: 'Nothing left {from} 👍',
+    doneAllQ: 'Mark {n} tasks {when} as done?', doneAllDone: '✅ Marked {n} tasks done (+{xp} XP) 🎉', nothingLeft: 'Nothing left {when} 🎉',
+    delDoneQ: 'Delete {n} finished task(s) {when}?', delAllQ: '⚠️ Delete ALL {n} tasks {when}?', delAllDone: '🗑️ Deleted {n} tasks.', nothingToDel: 'Nothing to delete {when}.',
+    count: '{when} you have <b>{n}</b> tasks: {done} done, <b>{left}</b> left.', countNone: 'No tasks {when}.',
+    overdue: 'You missed <b>{n}</b> tasks from earlier days:', overdueNone: 'Nothing overdue 👏 You\'re on track.', overdueMove: '📅 Move them to today',
+    week: '{title}: <b>{n}</b> tasks, {left} left.', weekThis: 'This week', weekNext: 'Next week', weekEmpty: 'No tasks {title}.',
+    prog: '<b>{when}</b>: you finished <b>{done}</b> of {total} tasks (+{xp} XP){study}.', progStudy: ' and studied {time}', progNone: 'No tasks finished {when} yet. Let\'s start with something small 💪',
+    progBetter: 'Better than yesterday 📈', progWeek: '<b>This week</b>: <b>{done}</b> tasks done (+{xp} XP), studied {time}. Best day: {best}.',
     studiedWeek: '📊 You studied {time} in the last 7 days.',
     yes: '✅ Yes', no: 'No',
   },
 };
-const mo = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), MORE_TX[L][k] ?? MORE_TX.en[k]);
+const mo = (k, v = {}) => fillText(MORE_TX[L][k] ?? MORE_TX.en[k], v);
 const tasksOn = iso => (store.tasks || []).filter(x => toISODate(x.dateKey) === iso);
 const ALL = 'كل|كله|كلها|جميع|all|everything|every\\sthing';
 
@@ -1652,7 +1648,7 @@ const M2_TX = {
     subjSet: '📚 حطيت <b>{name}</b> في مادة <b>{subj}</b>.',
   },
   en: {
-    found: 'Found {n} task(s) with “{q}”:', foundNone: 'No task contains “{q}”.',
+    found: 'Found {n} tasks with “{q}”:', foundNone: 'No task contains “{q}”.',
     renamed: '✏️ Renamed <b>{old}</b> to <b>{name}</b>.', qNewName: 'What\'s the new name for <b>{name}</b>?',
     copied: '📄 Copied <b>{name}</b> to {when}.', qCopyWhen: 'Copy <b>{name}</b> to when?',
     free: '{when} you\'re free:', freeNone: '{when} is full from {a} to {b} 😅', freeAdd: '➕ Put a task in the first free slot',
@@ -1665,7 +1661,7 @@ const M2_TX = {
     subjSet: '📚 Put <b>{name}</b> under <b>{subj}</b>.',
   },
 };
-const m2 = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), M2_TX[L][k] ?? M2_TX.en[k]);
+const m2 = (k, v = {}) => fillText(M2_TX[L][k] ?? M2_TX.en[k], v);
 const hmToMin = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 
 // Search: "دور على مراجعة", "find review"
@@ -1836,7 +1832,7 @@ const E_TX = {
     shifted: '⏰ {dir} <b>{name}</b> {by}، بقت {when}.',
     later: 'أجلت', earlier: 'قدّمت',
     noTimeShift: '<b>{name}</b> ملهاش ميعاد عشان أقدّمها أو أأجلها. قولي الساعة كام (مثلاً: خليها الساعة 6).',
-    days: n => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : `${n} أيام`),
+    days: n => arCount(n, 'يوم', true),
   },
   en: {
     homework: 'I can\'t do the homework for you 😅 I only work inside this site. But I can add it as a task, or start the timer so you get going 💪',
@@ -1885,8 +1881,8 @@ const E_TX = {
     days: n => (n === 1 ? '1 day' : `${n} days`),
   },
 };
-const minWord = n => (L !== 'ar' ? `${n} min` : n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : n <= 10 ? `${n} دقايق` : `${n} دقيقة`);
-const et = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), E_TX[L][k] ?? E_TX.en[k]);
+const minWord = n => (L !== 'ar' ? `${n} min` : arCount(n, 'دقيقة', true));
+const et = (k, v = {}) => fillText(E_TX[L][k] ?? E_TX.en[k], v);
 
 // ── Franco-Arab ("3amel eh", "ana ta3ban", "zawed gym bokra") → Arabic ──
 const FRANCO = {
@@ -2198,7 +2194,7 @@ function navCmd(text) {
   return true;
 }
 
-// ── Themes (all dark; five color sets) ──
+// ── Themes (all dark) ──
 const THEMES = {
   eclipse: ['🌑 Eclipse', 'eclipse|اكليبس|كسوف|احمر|red|blood'],
   swamp: ['🌕 Swamp', 'swamp|سوامب|مستنقع|قمر|moon|زيتي|olive'],
@@ -2206,7 +2202,7 @@ const THEMES = {
   academia: ['📜 Dark Academia', 'academia|اكاديميا|اكاديمي|نبيتي|burgundy'],
   abyss: ['🌊 Abyss', 'abyss|ابيس|اعماق|عروسة البحر|mermaid|deep\\ssea'],
   apothecary: ['🧪 Apothecary', 'apothecary|ابوثيكاري|ساحرة|سحر|witch|potion'],
-  mono: ['⚫ Black & White', 'mono|black\\s?(and|&)\\s?white|b&w|ابيض\\s?و\\s?اسود|أبيض\\s?و\\s?أسود|ابيض\\s?واسود'],
+  mono: ['⚫ Black & White', 'mono|monochrome|black\\s(?:and\\s|&\\s)?white|b&w|(?:ال|لل)?ابيض\\s(?:و\\s?)?(?:ال)?اسود'],
   cyberpunk: ['🤖 Cyberpunk', 'cyberpunk|cyber|سايبر\\s?بانك|سايبر|neon|نيون'],
   ember: ['🔥 Ember', 'ember|امبر|برتقالي|اورانج|نار|orange|fire'],
   ocean: ['🌊 Ocean', 'ocean|اوشن|محيط|ازرق|لبني|بحري|blue|sea|teal'],
@@ -2218,7 +2214,7 @@ const THEME_ANY = Object.values(THEMES).map(x => x[1]).join('|');
 const isThemeCmd = c => c.has(THEME_Q) || (c.has('خلي|خليه|خليها|حول|غير|make|switch|change|turn') && c.has('(?:ال)?(?:موقع|شكل|الوان|لون|ثيم)|site|colors?|it') && c.has(`فاتح|غامق|ابيض|اسود|light|dark|white|black|${THEME_ANY}`));
 const setTheme = id => document.querySelector(`.theme-option[data-theme="${id}"]`)?.click();
 function themeCmd(c) {
-  const id = Object.keys(THEMES).find(k => c.has(`(?:ال|بال)?(?:${THEMES[k][1]})`));
+  const id = Object.keys(THEMES).find(k => c.has(`(?:ال|بال|لل|ل)?(?:${THEMES[k][1]})`));
   if (id) { setTheme(id); return say(et('themeSet', { name: THEMES[id][0] })); }
   const btns = Object.entries(THEMES).map(([k, [name]]) => ({ label: name, run: () => { setTheme(k); say(et('themeSet', { name })); } }));
   return say(c.has('فاتح|ابيض|لايت|light|white|نهاري|دارك|dark|غامق|اسود|ليلي|night') ? et('themeDark') : et('themePick'), btns);
@@ -2363,7 +2359,7 @@ const DQ_TX = {
     left: '⏳ <b>{n} days</b> until {day}.', leftOne: '⏳ {day} is <b>tomorrow</b>!', leftZero: '🎉 {day} is <b>today</b>!', leftZeroWd: '🎉 Today is {wd}! The next one is in <b>7 days</b>.', past: '{day} was {n} days ago.',
     endMonth: 'the end of the month', endYear: 'the end of the year', newYear: 'New Year\'s Day', theDay: 'That day' },
 };
-const dq = (k, v = {}) => Object.entries(v).reduce((a, [x, y]) => a.split(`{${x}}`).join(y), DQ_TX[L][k]);
+const dq = (k, v = {}) => fillText(DQ_TX[L][k], v);
 /** "آخر الشهر", "رأس السنة": a day parseDate doesn't know. */
 function specialDay(c) {
   const now = parseISODate(todayISO()), y = now.getFullYear(), m = now.getMonth();
@@ -2428,6 +2424,7 @@ function whatIsX(c, text) {
 
 let curInput = null;    // the message as typed, when it was one command (for learning from "did you mean")
 
+const EXAM_ANY = '(?:ال)?امتحان|(?:ال)?امتحانات|exams?';
 async function handle(text) {
   if (URL_RE.test(text) && await linkCmd(text)) return;
   const after = smallTalk(text);
@@ -2454,11 +2451,19 @@ async function handle(text) {
   if (!isQ && c.has(NAV_V) && navCmd(text)) return;
   if (!isQ && isThemeCmd(c)) return themeCmd(c);
   if (!isQ && isLangCmd(c)) return langCmd(c);
-  if (!isQ && c.has(NOTE_W) && !c.has(`${V.del}|${V.done}`) && !probe0()) return noteCmd(text);
+  // "ضيف ملاحظة على …" is always a note, even when the task's name has a day in it
+  const noteFirst = new RegExp(`^(?:${V.add}|اكتب|اكتبلي|سجل|write|put)\\s(?:${NOTE_W})(?:\\s|$)`).test(n);
+  if (!isQ && (noteFirst || (c.has(NOTE_W) && !c.has(`${V.del}|${V.done}`) && !new RegExp(`^(?:${V.undoneV}|${V.move}|شغل|شغلي|ابدا|كمل|وقف|start|begin|stop|pause|resume|focus|open)\\s`).test(n) && !probe0()))) return noteCmd(text);
 
   // ── Timer status ("فاضل قد ايه في التايمر", "time left") ──
   if (((c.has('(?:ال)?تايمر|timer|(?:ال)?بومودورو|pomodoro|(?:ال)?عداد') && c.has(`فاضل|باقي|left|status|remaining|كام|قد\\sايه|حاله|وصل`)) || c.has(`فاضل\\sكام\\s(?:دقيقه|ثانيه)|how\\smuch\\stime\\sleft|time\\sleft`))
     && !c.has(`ذاكرت|studied|مهام|مهمه|tasks?|ازاي|اذاي|how\\sdoes|what\\sis`)) return timerStatus();
+
+  // ── "how many tasks did I finish this week?", "أسبوعي عامل إزاي" ──
+  if (c.has(`كام\\s(?:مهمه|مهام|تاسك|حاجه)|عدد\\s(?:المهام|مهامي)|how\\smany\\s(?:tasks|things)`) && !c.has(EXAM_ANY)) {
+    return c.has(`خلصت|خلصتها|خلصتهم|انجزت|عملت|finish|finished|done|complete|completed`) ? showProgress(c) : countTasks(c);
+  }
+  if (c.has(`اسبوعي|my\\sweek`) && !c.has(`${V.add}|${V.move}|${V.del}|هدف|goal`)) return showWeek(false);
 
   // ── A question about the site → answer it (unless it carries a day/time: then it's a command) ──
   const EXAM_W = '(?:ال|لل|ل|ب)?امتحان|(?:ال)?امتحانات|امتحاناتي|(?:ال)?اختبار|exams?|tests?|quiz|midterm|final';
@@ -2531,7 +2536,7 @@ async function handle(text) {
   }
   if (c.has(`كام\\sxp|xp\\sكام|معايا\\sكام|my\\sxp|how\\smuch\\sxp|نقطي|نقاطي|كام\\s(?:نقطه|نقط)|(?:ال)?(?:نقط|نقاط)\\sبتاعتي|my\\spoints|how\\smany\\spoints|streak|السلسله|(?:ال)?استريك|(?:ال)?ستريك|سلسلتي|my\\sstreak`) && n.length < 40) {
     const sk = computeStreak();
-    return say(tr('xpIs', { xp: store.profile?.totalXP || 0, streak: sk.streak }) + (sk.best > sk.streak ? (L === 'ar' ? ` وأطول سلسلة وصلتلها: ${sk.best} يوم.` : ` Your best ever: ${sk.best} days.`) : ''));
+    return say(tr('xpIs', { xp: store.profile?.totalXP || 0, streak: sk.streak }) + (sk.best > sk.streak ? (L === 'ar' ? ` وأطول سلسلة وصلتلها: ${arCount(sk.best, 'يوم')}.` : ` Your best ever: ${sk.best} days.`) : ''));
   }
 
   // ── Log study minutes ──
@@ -2613,7 +2618,7 @@ async function handle(text) {
   }
 
   // ── Overviews ──
-  if (c.has(`فاتني|فاتتني|ايه\\sاللي\\sفات|المتاخر|متاخر\\sفيه|اتاخرت\\sفي|overdue|missed|behind`) && !c.has(`${V.add}|${V.del}`)) return showOverdue();
+  if (c.has(`فاتني|فاتتني|ايه\\sاللي\\sفات|المتاخر|المتاخره|متاخره|متاخرات|المتاخرات|متاخر\\sفيه|اتاخرت\\sفي|overdue|missed|behind`) && !c.has(`${V.add}|${V.del}`)) return showOverdue();
   if (c.has(`كام\\s(?:مهمه|مهام|تاسك|حاجه)|عدد\\s(?:المهام|مهامي)|how\\smany\\s(?:tasks|things)`)) return countTasks(c);
   if (c.has(`(?:اللي|الي)\\s(?:خلصتها|خلصته|خلصتهم|عملتها|عملته|عملتهم|خلصت|انجزته|انجزتها)|خلصت\\s(?:ايه|اي|كام)|انا\\sماشي\\sكويس|am\\si\\son\\strack|what\\s(?:did|have)\\si\\s(?:finished|completed|done|finish|complete)|(?:completed|finished|done)\\stasks`) && !c.has(`${V.del}|${V.move}|${V.undoneV}`)) return showProgress(c);
   if (c.has(`عملت\\sايه|عملت\\sاي|انجزت\\sايه|انجازاتي|انجازي|اللي\\sعملته|what\\sdid\\si\\s(?:do|get\\sdone|finish)|my\\sprogress|how\\sdid\\si\\sdo|how\\sam\\si\\sdoing`)) return showProgress(c);
@@ -3024,8 +3029,26 @@ function planPreview(exam, min, startTime) {
 // ══════════════════════════════════════════════════════
 //  CHAT UI
 // ══════════════════════════════════════════════════════
+// The last message, when it was a yes/no question: typing "أيوه" or "no" works like its buttons
+let yesNo = null;
+const YES_LBL = /^(?:✅|🗑️)?\s*(?:yes|أيوه|اه|add them|ضيفهم|ضيفها)/i, NO_LBL = /^(?:no|لأ|لا)$/i;
+const YES_TXT = /^(?:اه|ايوه|ايوا|اوك|اوكي|تمام|ماشي|اكيد|ياريت|يلا|موافق|yes|yeah|yep|y|ok|okay|sure|do it)$/, NO_TXT = /^(?:لا|لاء|لأ|بلاش|الغي|الغاء|خلاص لا|no|nope|n|cancel|never mind)$/;
 function say(html, buttons = [], chips = false) {
-  return addMsg('bot', html, buttons, chips);
+  const yes = buttons.find(b => YES_LBL.test(b.label)), no = buttons.find(b => NO_LBL.test(b.label));
+  const el = addMsg('bot', html, buttons, chips);
+  yesNo = yes && no ? { yes, no, row: el.querySelector('.ai-actions') } : null;
+  return el;
+}
+/** Run the yes or no of the question on screen if that's what was typed. */
+async function answerYesNo(text) {
+  const q = yesNo, n = normText(text).replace(/[.!?]+$/, '');
+  if (!q) return false;
+  const pick = YES_TXT.test(n) ? q.yes : NO_TXT.test(n) ? q.no : null;
+  yesNo = null;
+  if (!pick) return false;
+  q.row?.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  await pick.run();
+  return true;
 }
 
 function addMsg(who, html, buttons = [], chips = false) {
@@ -3051,12 +3074,6 @@ function addMsg(who, html, buttons = [], chips = false) {
     });
     el.appendChild(row);
   }
-  if (false && who === 'bot' && canSpeak && !/ai-dots/.test(html)) {   // read-aloud button turned off
-    const sp = document.createElement('button');
-    sp.type = 'button'; sp.className = 'ai-speak'; sp.textContent = '🔊'; sp.title = tr('speakBtn');
-    sp.addEventListener('click', () => { if (sp.classList.contains('is-speaking')) stopSpeaking(); else speak(el.querySelector('.ai-bubble').innerHTML, { el: sp }); });
-    el.querySelector('.ai-bubble').appendChild(sp);
-  }
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
   return el;
@@ -3072,6 +3089,7 @@ function chipBtn(text) {
 // ── Attachments waiting to be sent with the next message ──
 let pendingFiles = [];          // [{ name, blocks, thumb }]
 let filesReading = 0;
+let sendWhenRead = false;       // Send was pressed while a file was still being read
 function renderPending() {
   const box = $('ai-files');
   box.classList.toggle('hidden', !pendingFiles.length && !filesReading);
@@ -3090,22 +3108,35 @@ function renderPending() {
 }
 async function addFiles(list) {
   if (!claudeReady()) { say(esc(tr('fileNeedsAi'))); return; }
+  const mine = person;
   for (const file of list) {
+    if (mine !== person) return;            // signed out meanwhile
     if (pendingFiles.length + filesReading >= MAX_FILES) { say(esc(tr('fileMax', { n: MAX_FILES }))); break; }
     filesReading++; renderPending();
     try {
       const blocks = await readAttachment(file);
       const img = blocks.find(b => b.kind === 'image');
-      pendingFiles.push({ name: file.name, blocks, thumb: img ? img.url : '' });
+      const thumb = img ? await smallPicture(img.url) : '';
+      blocks.forEach(b => { delete b.url; });
+      if (mine === person) pendingFiles.push({ name: file.name, blocks, thumb });
     } catch (e) {
+      if (mine !== person) continue;
       const k = e instanceof FileError ? e.message : 'failed';
       say(esc(tr({ too_big: 'fileTooBig', type: 'fileType', old_doc: 'fileOldDoc' }[k] || 'fileFailed', { name: file.name, mb: MAX_FILE_MB })));
       if (!(e instanceof FileError)) console.error('attach', e);
-    } finally { filesReading--; renderPending(); }
+    } finally { if (mine === person) { filesReading--; renderPending(); } }
   }
+  if (sendWhenRead && !filesReading && mine === person) { sendWhenRead = false; sendBox(); }
 }
 
 let busy = false;
+/** The box is as tall as what's written in it (up to the CSS limit). */
+function fitInput() {
+  const i = $('ai-input');
+  i.style.height = 'auto';
+  if (i.value) i.style.height = i.scrollHeight + i.offsetHeight - i.clientHeight + 'px';
+}
+function setInput(v) { $('ai-input').value = v; fitInput(); }
 // ── "/" menu: Create skill + your saved skills ─────────
 let slashSel = 0, slashItems = [];
 function slashClose() { $('ai-slash').classList.add('hidden'); slashItems = []; }
@@ -3127,7 +3158,7 @@ function slashRender() {
 }
 function slashPick(i) {
   const it = slashItems[i]; if (!it) return;
-  $('ai-input').value = ''; slashClose();
+  setInput(''); slashClose();
   if (it.kind === 'create') return skillForm();
   if (!claudeReady()) { say(esc(tr('skNeedAi'))); return; }
   submit(it.k.triggers[0] || it.k.name);
@@ -3144,9 +3175,9 @@ function skillForm(k) {
     <label>${esc(tr('skSteps'))}<textarea name="steps" rows="6" maxlength="1500" placeholder="${esc(tr('skStepsPh'))}">${esc(k?.steps || '')}</textarea></label>
     <div class="ai-sk-err"></div>
     <div class="ai-sk-btns">
-      ${k ? `<button type="button" class="btn btn-ghost ai-sk-del">${esc(tr('skDelete'))}</button>` : ''}
+      ${k ? `<button type="button" class="btn btn-outline ai-sk-del">${esc(tr('skDelete'))}</button>` : ''}
       <span style="flex:1"></span>
-      <button type="button" class="btn btn-ghost ai-sk-cancel">${esc(tr('skCancel'))}</button>
+      <button type="button" class="btn btn-outline ai-sk-cancel">${esc(tr('skCancel'))}</button>
       <button type="submit" class="btn btn-primary">${esc(tr('skSave'))}</button>
     </div></form>`;
   $('ai-panel').appendChild(box);
@@ -3155,7 +3186,8 @@ function skillForm(k) {
   box.querySelector('.ai-sk-cancel').onclick = closeSkillForm;
   box.querySelector('.ai-sk-del')?.addEventListener('click', async () => {
     if (!confirm(tr('skConfirmDel', { name: k.name }))) return;
-    await dropSkill(k.name); closeSkillForm(); say(tr('skDeleted', { name: esc(k.name) }));
+    try { await dropSkill(k.name); } catch (x) { box.querySelector('.ai-sk-err').textContent = tr('skFail'); return; }
+    closeSkillForm(); say(tr('skDeleted', { name: esc(k.name) }));
   });
   f.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeSkillForm(); } });
   f.addEventListener('submit', async e => {
@@ -3172,18 +3204,24 @@ function skillForm(k) {
 function closeSkillForm() { $('ai-skill-form')?.remove(); }
 function slashWire() {
   const inp = $('ai-input');
-  inp.addEventListener('input', () => { slashSel = 0; slashRender(); });
+  inp.addEventListener('input', () => { fitInput(); slashSel = 0; slashRender(); });
+  // Enter sends, Shift+Enter starts a new line
+  inp.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (!busy) sendBox();                       // never "Stop" by accident
+  });
   inp.addEventListener('keydown', e => {
     if ($('ai-slash').classList.contains('hidden') || !slashItems.length) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); slashSel = (slashSel + 1) % slashItems.length; slashRender(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); slashSel = (slashSel - 1 + slashItems.length) % slashItems.length; slashRender(); }
     else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); slashPick(slashSel); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); inp.value = ''; slashClose(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setInput(''); slashClose(); }
   }, true);
   $('ai-slash').addEventListener('mousedown', e => e.preventDefault());
   $('ai-slash').addEventListener('click', e => {
     const ed = e.target.closest('[data-edit]');
-    if (ed) { const it = slashItems[+ed.dataset.edit]; $('ai-input').value = ''; slashClose(); skillForm(it.k); return; }
+    if (ed) { const it = slashItems[+ed.dataset.edit]; setInput(''); slashClose(); skillForm(it.k); return; }
     const row = e.target.closest('.ai-slash-item'); if (row) slashPick(+row.dataset.i);
   });
   inp.addEventListener('blur', () => setTimeout(slashClose, 150));
@@ -3191,35 +3229,48 @@ function slashWire() {
 
 // ── Chat history (on this device) ──────────────────────
 let chatId = null, chatTitle = '';
-const uidNow = () => store.user?.uid || 'guest';
+let person = 0;                 // goes up at sign-out, so nothing unfinished lands in the next person's chat
+const uidNow = () => store.user?.uid || '';
 function saveNow() {
-  if (!chatId) return;
+  if (!chatId || !uidNow() || busy) return;     // a half-written answer is saved when it's finished
   const box = $('ai-messages');
   if (box.querySelectorAll('.ai-me').length === 0) return;     // nothing said yet
   saveChat(uidNow(), { id: chatId, title: chatTitle || tr('newChat'), html: snapshotHtml(box), state: claudeReady() ? getChatState() : null });
 }
-function newChat() {
+/** Leave the chat on screen: stop an answer being written, wait for it to end, save. */
+async function leaveChat() {
+  if (busy) { stopClaude(); await idle; }
+  stopMic();
   saveNow();
-  chatId = null; chatTitle = '';
-  lastAction = null; question = null; queue = []; lastTaskId = null; endGame(); resetClaude(); stopSpeaking(); greet();
+  lastAction = null; question = null; queue = []; lastTaskId = null; endGame();
 }
-function openChat(c) {
-  saveNow();
+async function newChat() {
+  const mine = person;
+  await leaveChat();
+  if (mine !== person) return;
+  chatId = null; chatTitle = '';
+  resetClaude(); greet();
+}
+async function openChat(c) {
   closeHistory();
+  if (c.id === chatId) return;                 // already on screen
+  const mine = person;
+  await leaveChat();
+  if (mine !== person) return;
   chatId = c.id; chatTitle = c.title;
-  lastAction = null; question = null; queue = []; lastTaskId = null; endGame(); stopSpeaking();
   if (c.state) setChatState(c.state); else resetClaude();
   const box = $('ai-messages');
+  greetedIn = '';
   box.innerHTML = c.html || '';
-  box.querySelectorAll('.ai-msg.ai-bot').forEach(m => {           // put the 🔊 buttons back
-    if (true) return;                                              // read-aloud button turned off
-    const b = m.querySelector('.ai-bubble'); if (!b) return;
-    const sp = document.createElement('button');
-    sp.type = 'button'; sp.className = 'ai-speak'; sp.textContent = '🔊'; sp.title = tr('speakBtn');
-    sp.addEventListener('click', () => { if (sp.classList.contains('is-speaking')) stopSpeaking(); else speak(b.innerHTML, { el: sp }); });
-    b.appendChild(sp);
-  });
   box.scrollTop = box.scrollHeight;
+  showMath(box);
+}
+/** LaTeX in a reply → real math (the library loads the first time it's needed). */
+async function showMath(el) {
+  if (!el.querySelector('.ai-math')) return;
+  try { await renderMath(el); } catch (e) { return; }           // no internet: the LaTeX stays as text
+  const box = $('ai-messages');
+  if (box.lastElementChild === el) box.scrollTop = box.scrollHeight;
 }
 function closeHistory() { $('ai-hist')?.remove(); }
 function showHistory() {
@@ -3231,7 +3282,7 @@ function showHistory() {
   box.id = 'ai-hist'; box.className = 'ai-hist';
   box.innerHTML = `<div class="ai-hist-head"><b>${esc(tr('histTitle'))}</b><button type="button" class="ai-icon-btn ai-hist-x">✕</button></div>
     <button type="button" class="btn btn-primary ai-hist-new">${esc(tr('histNew'))}</button>
-    <div class="ai-hist-list">${list.length ? list.map(c => `<div class="ai-hist-item${c.id === chatId ? ' cur' : ''}" data-id="${esc(c.id)}">
+    <div class="ai-hist-list">${list.length ? list.map(c => `<div tabindex="0" role="button" class="ai-hist-item${c.id === chatId ? ' cur' : ''}" data-id="${esc(c.id)}">
       <div class="ai-hist-txt"><span dir="auto">${esc(c.title)}</span><small>${esc(fmt(c.at))}</small></div>
       <button type="button" class="ai-hist-del" title="${esc(tr('histDel'))}">🗑️</button></div>`).join('') : `<p class="ai-hist-empty">${esc(tr('histEmpty'))}</p>`}</div>
     <small class="ai-hist-note">${esc(tr('histNote'))}</small>`;
@@ -3244,8 +3295,11 @@ function showHistory() {
       if (e.target.closest('.ai-hist-del')) {
         if (!confirm(tr('histDelAsk'))) return;
         deleteChat(uidNow(), c.id);
-        if (c.id === chatId) { chatId = null; chatTitle = ''; }
-        closeHistory(); showHistory(); return;
+        const open = c.id === chatId;
+        if (open) { chatId = null; chatTitle = ''; }        // before anything can save it again
+        closeHistory();
+        (open ? newChat() : Promise.resolve()).then(showHistory);
+        return;
       }
       openChat(c);
     });
@@ -3254,7 +3308,6 @@ function showHistory() {
 
 // ── Voice ─────────────────────────────────────────────
 let micLang = (() => { try { return localStorage.getItem('wq_mic_lang2') || ''; } catch (e) { return ''; } })();
-let replyAloud = false;            // the last message was spoken → read the answer out loud
 function micLangNow() { return micLang || 'ar'; }     // Arabic by default; the ع / EN button switches
 function paintMic() {
   $('ai-mic-lang').textContent = micLangNow() === 'ar' ? 'ع' : 'EN';
@@ -3264,85 +3317,109 @@ let micSession = 0;
 function toggleMic() {
   if (isListening()) { stopListening(); return; }
   if (!canListen) { say(esc(tr('micNo'))); return; }
-  if (busy) return;
-  stopSpeaking();
   const inp = $('ai-input');
   const before = inp.value;
   const session = ++micSession;
   inp.placeholder = tr('listening');
   listen(micLangNow(), {
-    onText: t => { if (session !== micSession) return; inp.value = (before ? before + ' ' : '') + t; inp.scrollLeft = inp.scrollWidth; },
+    onText: t => { if (session !== micSession) return; setInput((before ? before + ' ' : '') + t); inp.scrollTop = inp.scrollHeight; },
     onEnd: t => {
       inp.placeholder = tr('ph'); paintMic();
-      if (t) inp.focus();                      // just writes it; you press Send yourself
+      if (t && session === micSession) inp.focus();        // just writes it; you press Send yourself
     },
     onError: e => { inp.placeholder = tr('ph'); setTimeout(paintMic, 50); say(esc(e === 'not-allowed' || e === 'service-not-allowed' ? tr('micDenied') : tr('micErr', { e }))); },
   });
   paintMic();
 }
 
-const transient = e => ['timeout', 'network', 'busy', 'overloaded', 'rate_limit'].includes(e?.kind) || [429, 500, 502, 503, 504].includes(+e?.status)
-  || /high demand|overloaded|unavailable|try again|took too long|timeout/i.test(e?.message || '');
-async function retrySend(text, files) {
-  if (busy) return;
-  pendingFiles.splice(0, pendingFiles.length, ...files);
-  await submit(text);
-}
+/** Mic off, and nothing it still hears goes into the box. */
+function stopMic() { if (isListening()) { micSession++; stopListening(); $('ai-input').placeholder = tr('ph'); } paintMic(); }
+
+// Worth trying again by itself: the AI was busy, slow or out of reach for a moment
+const transient = e => e?.kind !== 'rate' && (['timeout', 'network', 'busy', 'overloaded', 'rate_limit'].includes(e?.kind)
+  || [429, 500, 502, 503, 504].includes(+e?.status) || /high demand|overloaded|unavailable|try again|took too long|timeout/i.test(e?.message || ''));
+const AUTO_RETRY_MS = 60_000;      // after this long, show the button instead of trying again by itself
 function setSending(on) {
   const b = $('ai-send'); if (!b) return;
   b.classList.toggle('is-stop', on);
   b.textContent = on ? '⏹' : '➤';
-  b.title = on ? tr('aiStop') : '';
-  b.setAttribute('aria-label', on ? tr('aiStop') : 'Send');
+  b.title = tr(on ? 'aiStop' : 'send');
+  b.setAttribute('aria-label', b.title);
 }
-async function submit(text) {
+/** Send what's written in the box. */
+function sendBox() {
+  if (busy) return;
+  if (filesReading) { sendWhenRead = true; return; }        // goes out as soon as the file is read
+  stopMic();
+  const v = $('ai-input').value.trim();
+  if (/^\/(create[\s-]?skill|skill)$/i.test(v)) { setInput(''); slashClose(); skillForm(); return; }
+  const skill = v.startsWith('/') ? getSkills().find(k => k.name === v.slice(1).trim()) : null;
+  if (!v && !pendingFiles.length) return;
+  setInput('');
+  submit(skill ? skill.triggers[0] : v, pendingFiles.splice(0));
+}
+
+// Is this a command of its own, not an answer to the question on screen?
+const COMMAND_WORDS = () => `${V.add}|${V.del}|${V.done}|${V.move}|${V.undoneV}|${V.list}|${V.help}|${V.undo}|خطه|plan|امتحان|امتحاناتي|امتحانات|exams?|تايمر|(?:ال)?تايمر|timer|session|جلسه|سجل|log|بريك|break|وقف|كمل|شغل|ابدا|start|stop|pause|resume|افتح|open|ثيم|(?:ال)?ثيم|theme|نكته|joke|لغز|riddle|quiz|coin|معلومه|fact|random|العب|نلعب|play|كفايه|enough|انسي|forget|ليفلي|streak|هدفي|goal`;
+const looksLikeCommand = text => !isSkip(text) && !/^(?:مش|لا)(?:\s|$)/.test(normText(text)) && new Ctx(text).has(COMMAND_WORDS());
+function startsNewCommand(text) {
+  if (isSkip(text)) return false;
+  const words = normText(text).split(/\s+/);
+  return words.length > 3 && new Ctx(words[0]).has(`${V.add}|${V.del}|${V.done}|${V.move}|${V.undoneV}|شغل|وقف|كمل|start|stop|pause|resume|log|سجل|open|افتح`);
+}
+
+let idle = Promise.resolve();         // settles when the answer being written has fully ended
+async function submit(text, files = []) {
   text = (text || '').trim();
-  if (busy || filesReading) return;
-  const files = pendingFiles.splice(0);
-  if (!text && !files.length) return;
+  if (busy || (!text && !files.length)) { pendingFiles.push(...files); return; }
   busy = true;
+  let free;
+  idle = new Promise(r => { free = r; });
+  const mine = person;                // whose chat this is
+  const here = () => mine === person;
   setSending(true);
-  if (!chatId) { chatId = 'c' + Date.now().toString(36); chatTitle = (text || files.map(f => f.name).join(', ') || tr('newChat')).slice(0, 60); }
-  const aloud = replyAloud; replyAloud = false;
-  const countBefore = $('ai-messages').children.length;
+  if (!chatId) { chatId = 'c' + Date.now().toString(36); chatTitle = (text || files.map(f => f.name).join(', ') || tr('newChat')).replace(/\s+/g, ' ').slice(0, 60); }
   renderPending();
-  $('ai-input').value = '';
   const shown = text;
   text = franco(text) || text;      // "3amel eh" → "عامل ايه"
   // Reply in the language the user wrote in; "50" or "👍" keeps the language we were talking in
   L = /[؀-ۿ]/.test(text) ? 'ar' : /[a-z]/i.test(text) ? 'en' : L;
-  addMsg('me', (files.length ? `<div class="ai-msg-files">${files.map(f => f.thumb ? `<img src="${f.thumb}" alt="${esc(f.name)}">` : `<span class="ai-msg-file">📄 ${esc(f.name)}</span>`).join('')}</div>` : '') + esc(shown));
+  const sentMsg = addMsg('me', (files.length ? `<div class="ai-msg-files">${files.map(f => f.thumb ? `<img src="${f.thumb}" alt="${esc(f.name)}">` : `<span class="ai-msg-file">📄 ${esc(f.name)}</span>`).join('')}</div>` : '') + esc(shown));
   renderChips();
-  $('ai-input').placeholder = tr('ph');
   try {
     // Claude answers when it's switched on; this helper is the fallback
     if (claudeReady()) {
       question = null; queue = [];
       const blocks = files.flatMap(f => f.blocks);
-      let res = await claudeTurn(shown, claudeUi(), blocks);
+      const ui = claudeUi(here), began = Date.now();
+      let res = await claudeTurn(shown, ui, blocks);
       // Busy / slow / network hiccup: wait a little and try again by itself, twice
-      for (let i = 0; !res.ok && i < 2 && transient(res.error) && !wasStopped(); i++) {
-        const stop = claudeUi().typing();
-        await new Promise(r => setTimeout(r, 2500 + i * 3500));
+      for (let i = 0; !res.ok && i < 2 && transient(res.error) && !wasStopped() && here() && Date.now() - began < AUTO_RETRY_MS; i++) {
+        const stop = ui.typing();
+        await pauseTurn(2500 + i * 3500);
         stop();
+        if (!here()) return;
         if (wasStopped()) { say(esc(claudeText(L, 'stopped'))); return; }
-        res = await claudeTurn(shown, claudeUi(), blocks);
+        res = await claudeTurn(shown, ui, blocks);
       }
-      if (res.ok) return;
+      if (res.ok || !here()) return;
       // Don't hand over to the basic assistant (it can't read files or follow the chat): offer a retry instead
       console.warn('AI failed:', res.error);
-      say(esc(tr(transient(res.error) ? 'aiBusy' : 'aiFailed')), [{ label: tr('aiRetry'), run: () => retrySend(shown, files) }]);
+      const why = transient(res.error) ? tr('aiBusy') : tr('aiFailed', { why: whyText(res.error, L) });
+      // Trying again replaces this failed message instead of writing it twice
+      const failed = say(esc(why), [{ label: tr('aiRetry'), run: () => { if (busy) return; sentMsg.remove(); failed.remove(); submit(shown, files); } }]);
       return;
     }
+    if (await answerYesNo(text)) return;
     // Answering a question I asked?
     if (question) {
       const q = question;
-      const v = q.parse(text);
+      // "add gym tomorrow at 7 high priority" is a new command even though it has a priority in it
+      const v = !q.free && startsNewCommand(text) ? undefined : q.parse(text);
       if (v !== undefined) { if (question === q) question = null; await q.answer(v); await drain(); return; }
-      // Not an answer: if it looks like a new command, drop the question; otherwise ask again
-      const newCmd = text.split(/\s+/).length > 2 && new Ctx(text).has(`${V.add}|${V.del}|${V.done}|${V.move}|${V.list}|${V.help}|خطه|plan|امتحان|exam|تايمر|timer|سجل|log`);
-      if (!newCmd && !detectMood(text)) { say(tr('didntGet')); return; }
-      question = null;
+      // Not an answer: if it looks like something else, drop the question; otherwise ask again
+      if (!looksLikeCommand(text) && !detectMood(text)) { say(tr('didntGet')); return; }
+      question = null; queue = [];
     }
     // A game in progress takes its answers ("حجر", "50", "أكبر")
     if (gameTurn(normText(text))) return;
@@ -3358,28 +3435,34 @@ async function submit(text) {
     await handle(segs[0]);
     await drain();
   }
-  catch (e) { console.error(e); say(tr('error', { msg: esc(e.message) })); }
+  catch (e) { console.error(e); if (here()) say(tr('error', { msg: esc(e.message) })); }
   finally {
-    busy = false; setSending(false); $('ai-input').focus();
-    try { saveNow(); } catch (e) { console.warn('history', e); }
-    if (aloud) {                                   // read the new answer(s) out loud
-      const msgs = [...$('ai-messages').children].slice(countBefore).filter(m => m.classList.contains('ai-bot'));
-      const last = msgs[msgs.length - 1];
-      if (last) speak(last.querySelector('.ai-bubble').innerHTML, { el: last.querySelector('.ai-speak') });
+    if (here()) {
+      busy = false; setSending(false);
+      // Back to the box, unless the user is doing something else on the page (or it's a phone: the keyboard would cover the answer)
+      const at = document.activeElement;
+      if (canHover() && !$('ai-panel').classList.contains('hidden') && (!at || at === document.body || $('ai-panel').contains(at))) $('ai-input').focus();
+      try { saveNow(); } catch (e) { console.warn('history', e); }
     }
+    free();
   }
 }
+const canHover = () => window.matchMedia('(hover: hover)').matches;
 
 // What Claude's turn needs from the chat UI
-function claudeUi() {
+// `here` tells whether the person who asked is still signed in
+function claudeUi(here = () => true) {
   return {
     lang: L,
     typing() {
+      if (!here()) return () => {};
       const el = addMsg('bot', '<span class="ai-dots" aria-label="…"><i></i><i></i><i></i></span>');
       return () => el.remove();
     },
     reply(html, buttons = []) {
-      say(html, buttons.map(b => ({ ...b, run: async () => { const msg = await b.run(); if (msg) say(esc(msg)); } })));
+      if (!here()) return;
+      const el = say(html, buttons.map(b => ({ ...b, run: async () => { const msg = await b.run(); if (msg) say(esc(msg)); } })));
+      showMath(el);
     },
   };
 }
@@ -3393,15 +3476,14 @@ function applyUiText() {
   L = getLang() === 'ar' ? 'ar' : 'en';
   paintTitle();
   $('ai-input').placeholder = tr('ph');
-  $('ai-send').title = tr('send');
-  $('ai-clear').title = tr('newChat');
-  $('ai-history').title = tr('hist');
-  $('ai-mic').title = tr('mic');
-  $('ai-mic-lang').title = tr('micLang');
-  if ($('ai-mic-lang')) paintMic();
-  $('ai-close').title = tr('close');
-  $('ai-fab').title = tr('title');
+  const name = (id, k) => { $(id).title = tr(k); $(id).setAttribute('aria-label', tr(k)); };
+  name('ai-clear', 'newChat'); name('ai-history', 'hist'); name('ai-close', 'close'); name('ai-fab', 'title');
+  name('ai-attach', 'attach'); name('ai-mic', 'mic'); name('ai-mic-lang', 'micLang');
+  setSending(busy);
+  paintMic();
   renderChips();
+  // Nothing said yet: the hello follows the new language
+  if (greetedIn && greetedIn !== L && !$('ai-messages').querySelector('.ai-me')) greet();
 }
 
 function renderChips() {
@@ -3412,9 +3494,10 @@ function renderChips() {
   TX[L].chips.forEach(ch => chips.appendChild(chipBtn(ch)));
 }
 
+let greetedIn = '';                 // language of the hello on screen
 function greet() {
   $('ai-messages').innerHTML = '';
-  L = getLang() === 'ar' ? 'ar' : 'en';
+  L = greetedIn = getLang() === 'ar' ? 'ar' : 'en';
   const first = (store.profile?.displayName || store.user?.displayName || '').split(' ')[0] || (L === 'ar' ? 'بطل' : 'there');
   if (claudeReady()) return say(esc(claudeText(L, 'hello', { name: first })));
   say(tr('hello', { name: esc(first) }));
@@ -3424,9 +3507,11 @@ export function openAssistant() {
   $('ai-panel').classList.remove('hidden');
   $('ai-fab').classList.add('hidden');
   if (!$('ai-messages').children.length) greet();
-  setTimeout(() => $('ai-input').focus(), 50);
+  fitInput();
+  if (canHover()) setTimeout(() => $('ai-input').focus(), 50);       // on a phone the keyboard would cover half the chat
 }
 function closeAssistant() {
+  stopMic();
   $('ai-panel').classList.add('hidden');
   applyVisibility();
 }
@@ -3467,10 +3552,7 @@ export function initAssistant() {
   $('ai-form').addEventListener('submit', e => {
     e.preventDefault();
     if (busy) { stopClaude(); return; }      // the button is ⏹ Stop while the AI is answering
-    if (isListening()) { micSession++; stopListening(); }   // Send while the mic is on: stop it, send what's written
-    const v = $('ai-input').value.trim();
-    if (/^\/(create[\s-]?skill|skill)$/i.test(v)) { $('ai-input').value = ''; slashClose(); skillForm(); return; }
-    submit(v.startsWith('/') && getSkills().some(k => k.name === v.slice(1).trim()) ? (getSkills().find(k => k.name === v.slice(1).trim()).triggers[0]) : v);
+    sendBox();
   });
   slashWire();
   $('ai-file').accept = FILE_ACCEPT;
@@ -3481,18 +3563,27 @@ export function initAssistant() {
     const fl = [...(e.clipboardData?.files || [])];
     if (fl.length) { e.preventDefault(); addFiles(fl); }
   });
-  $('ai-panel').addEventListener('dragover', e => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
-  $('ai-panel').addEventListener('drop', e => { const fl = [...(e.dataTransfer?.files || [])]; if (fl.length) { e.preventDefault(); addFiles(fl); } });
+  $('ai-panel').addEventListener('dragover', e => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); $('ai-panel').classList.add('drag-over'); } });
+  $('ai-panel').addEventListener('dragleave', e => { if (!$('ai-panel').contains(e.relatedTarget)) $('ai-panel').classList.remove('drag-over'); });
+  $('ai-panel').addEventListener('drop', e => { $('ai-panel').classList.remove('drag-over'); const fl = [...(e.dataTransfer?.files || [])]; if (fl.length) { e.preventDefault(); addFiles(fl); } });
   $('ai-input').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeAssistant(); } });
   on('settings', () => { applyUiText(); applyVisibility(); });
   applyVisibility();
 }
 export function startAssistant() { applyVisibility(); loadReminders(); }
 export function stopAssistant() {
+  // An answer still being written belongs to the person who just left: cancel it and forget it
+  person++;
+  stopClaude();
+  busy = false; setSending(false); sendWhenRead = false;
+  chatId = null; chatTitle = '';
+  pendingFiles = []; filesReading = 0; renderPending();
+  stopMic(); closeHistory(); closeSkillForm(); slashClose();
+  setInput('');
   lastAction = null; pending = null; question = null; queue = []; lastTaskId = null; curInput = null;
   stopReminders(); endGame();
   resetClaude();
-  $('ai-messages').innerHTML = '';
+  $('ai-messages').innerHTML = ''; greetedIn = '';
   $('ai-panel').classList.add('hidden');
   $('ai-fab').classList.add('hidden');
 }

@@ -3,6 +3,7 @@
 // click-to-explain on the header pills (streak / XP / stars).
 
 import { t, applyStaticTranslations } from './i18n.js';
+import { lsGet, lsSet } from './store.js';
 
 const $ = id => document.getElementById(id);
 const TABS = ['schedule', 'study', 'weekly', 'stats', 'partner'];
@@ -42,12 +43,12 @@ function addHints() {
     el.className = 'tab-hint';
     el.innerHTML = `<span class="tab-hint-icon">💡</span>
       <span class="tab-hint-text" data-i18n="hint${cap(tab)}"></span>
-      <button class="tab-hint-close" data-i18n-title="hideHint" aria-label="Hide">✕</button>`;
+      <button class="tab-hint-close" data-i18n-title="hideHint">✕</button>`;
     el.querySelector('.tab-hint-close').addEventListener('click', () => {
-      localStorage.setItem(HINT_KEY(tab), '1');
+      lsSet(HINT_KEY(tab), '1');
       el.remove();
     });
-    if (localStorage.getItem(HINT_KEY(tab))) return;
+    if (lsGet(HINT_KEY(tab))) return;
     panel.prepend(el);
   });
   applyStaticTranslations();
@@ -71,7 +72,7 @@ export function initGuide() {
 // Show the guide once per account on this device.
 export function maybeShowGuide(uid) {
   const key = `wq_guide_seen_${uid}`;
-  if (localStorage.getItem(key)) return;
-  localStorage.setItem(key, '1');
+  if (lsGet(key)) return;
+  lsSet(key, '1');
   openGuide();
 }

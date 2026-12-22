@@ -10,7 +10,7 @@ import { db } from './firebase-config.js';
 import {
   doc, collection, getDoc, setDoc, addDoc, deleteDoc, updateDoc, onSnapshot, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { store, on } from './store.js';
+import { store, on, lsGet, lsSet, lsDel, saved } from './store.js';
 import { settings, taskXP, calcLevel, starsFor } from './settings.js';
 import { t } from './i18n.js';
 import { toISODate, todayISO, addDays, weekDays, getWeekKeyForDate } from './dates.js';
@@ -19,7 +19,7 @@ import { notify } from './notify.js';
 const $ = id => document.getElementById(id);
 let toast = () => {};
 let partners = [];          // [{ id, name }]
-let selectedId = localStorage.getItem('wq_partner_sel') || '';
+let selectedId = lsGet('wq_partner_sel') || '';
 let unsubs = [];            // listeners on my own data
 let pUnsubs = [];           // listeners on the selected partner
 let pData = { profile: null, tasks: [], sessions: [] };
@@ -39,8 +39,13 @@ export function weekTotals(tasks, sessions) {
   const done = wTasks.filter(tk => tk.done);
   const wSess = sessions.filter(s => days.has(s.dateKey));
   const minutes = wSess.reduce((a, s) => a + (Number(s.minutes) || 0), 0);
-  const xp = done.reduce((a, tk) => a + taskXP(tk), 0) + wSess.reduce((a, s) => a + (Number(s.xp) || 0), 0);
-  return { xp, done: done.length, total: wTasks.length, minutes, hours: +(minutes / 60).toFixed(1) };
+  const byDay = {};
+  done.forEach(tk => { const d = toISODate(tk.dateKey); byDay[d] = (byDay[d] || 0) + taskXP(tk); });
+  wSess.forEach(s => { byDay[s.dateKey] = (byDay[s.dateKey] || 0) + (Number(s.xp) || 0); });
+  const xp = Object.values(byDay).reduce((a, n) => a + n, 0);
+  // Stars are earned per day, the same way My Week counts them
+  const stars = Object.values(byDay).reduce((a, n) => a + starsFor(n), 0);
+  return { xp, stars, done: done.length, total: wTasks.length, minutes, hours: +(minutes / 60).toFixed(1) };
 }
 
 // My display name: the profile is the source of truth (the auth user can lag behind)
@@ -61,11 +66,7 @@ export function startPartner(showToast) {
   stopPartner();
   const uid = store.user.uid;
 
-  // My invite code for this week
-  const wk = getWeekKeyForDate(new Date());
-  const code = generateInviteCode(uid, wk);
-  $('invite-code-text').textContent = code;
-  setDoc(doc(db, 'inviteCodes', code), { uid, weekKey: wk }).catch(e => console.error('invite', e));
+  publishCode(uid);
 
   unsubs.push(onSnapshot(collection(db, 'users', uid, 'partners'), snap => {
     partners = snap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -99,18 +100,50 @@ export function startPartner(showToast) {
 export function stopPartner() {
   unsubs.forEach(u => u()); unsubs = [];
   pUnsubs.forEach(u => u()); pUnsubs = [];
-  clearInterval(ticker);
+  clearInterval(ticker); clearTimeout(retryTimer);
   partners = [];
   pData = { profile: null, tasks: [], sessions: [] };
+  $('invite-code-text').textContent = '…';
+  $('partner-code-input').value = '';
+  $('connect-error').classList.add('hidden');
+  renderPartnerSelect();
+  $('partner-progress-section').classList.add('hidden');
+  $('ch-partner-row').classList.add('hidden');
 }
 
-let retries = 0, retryTimer = null;
+/** My invite code for this week. Last weeks' codes are deleted so they stop working. */
+let codeWeek = '';
+function publishCode(uid) {
+  const wk = codeWeek = getWeekKeyForDate(new Date());
+  const code = generateInviteCode(uid, wk);
+  $('invite-code-text').textContent = code;
+  setDoc(doc(db, 'inviteCodes', code), { uid, weekKey: wk }).catch(e => console.error('invite', e.code || e));
+  const key = `wq_codes_clean_${uid}`;
+  if (lsGet(key) === wk) return;
+  lsSet(key, wk);
+  for (let back = 1; back <= 12; back++) {
+    const old = generateInviteCode(uid, getWeekKeyForDate(new Date(), -back));
+    if (old !== code) deleteDoc(doc(db, 'inviteCodes', old)).catch(() => {});     // refused when there is none
+  }
+}
+
+/** Midnight while the page is open: a new week needs a new code and this week's data. */
+export function partnerNewDay() {
+  if (!store.user) return;
+  if (getWeekKeyForDate(new Date()) !== codeWeek) publishCode(store.user.uid);
+  if (watchedWeek !== thisWeekId()) watchPartner();
+  renderChallengeForm();
+  renderPartnerView();
+}
+
+let retries = 0, retryTimer = null, watchedWeek = '';
 function watchPartner(isRetry = false) {
   if (!isRetry) retries = 0;
+  watchedWeek = thisWeekId();
   pUnsubs.forEach(u => u()); pUnsubs = [];
   pData = { profile: null, tasks: [], sessions: [] };
   if (!selectedId) { renderPartnerView(); return; }
-  localStorage.setItem('wq_partner_sel', selectedId);
+  lsSet('wq_partner_sel', selectedId);
   const days = weekDays(0);
   const pid = selectedId;
   // Right after a partner connects, their half of the link can land a moment
@@ -121,7 +154,7 @@ function watchPartner(isRetry = false) {
       retryTimer = setTimeout(() => { if (selectedId === pid) { retries++; watchPartner(true); } }, 2000);
       return;
     }
-    console.error('partner watch', err);
+    console.error('partner watch', err.code || err);
   };
   pUnsubs.push(onSnapshot(doc(db, 'users', pid), snap => { pData.profile = snap.data() || null; renderPartnerView(); }, onErr));
   pUnsubs.push(onSnapshot(query(collection(db, 'users', pid, 'tasks'), where('dateKey', '>=', days[0]), where('dateKey', '<=', days[6])),
@@ -180,7 +213,7 @@ export function renderPartnerView() {
   $('partner-name').textContent = name;
   $('partner-level-label').textContent = `${t('level')} ${lv.level} — ${lv.name} · 🔥 ${pr.streak || 0}`;
   $('partner-xp').textContent = theirs.xp;
-  $('partner-stars').textContent = starsFor(theirs.xp);
+  $('partner-stars').textContent = theirs.stars;
   $('partner-tasks').textContent = theirs.done;
   $('partner-hours').textContent = theirs.hours;
   renderStatus();
@@ -231,8 +264,9 @@ async function doConnect(code) {
   try {
     const snap = await getDoc(doc(db, 'inviteCodes', code));
     if (!snap.exists()) { showErr(t('invalidCode')); return; }
-    const pid = snap.data().uid;
+    const { uid: pid, weekKey } = snap.data();
     if (pid === me.uid) { showErr(t('ownCode')); return; }
+    if (weekKey !== getWeekKeyForDate(new Date())) { showErr(t('oldCode')); return; }
     // 1) prove I know their code → they let me read their data
     await setDoc(doc(db, 'users', pid, 'partners', me.uid), { name: myName(), code, since: serverTimestamp() });
     const pSnap = await getDoc(doc(db, 'users', pid));
@@ -257,19 +291,19 @@ async function disconnect() {
     deleteDoc(doc(db, 'users', uid, 'partners', pid)),
     deleteDoc(doc(db, 'users', pid, 'partners', uid)),
   ]);
-  localStorage.removeItem('wq_partner_sel');
+  lsDel('wq_partner_sel');
   toast(t('disconnected'), '👋');
 }
 
 async function nudge() {
   if (!selectedId) return;
   const key = 'wq_nudge_' + selectedId;
-  const last = Number(localStorage.getItem(key) || 0);
+  const last = Number(lsGet(key) || 0);
   const wait = settings.partner.nudgeCooldownMin * 60000 - (Date.now() - last);
   if (wait > 0) { toast(t('nudgeCooldown', { min: Math.ceil(wait / 60000) }), '⏳'); return; }
   try {
     await addDoc(collection(db, 'users', selectedId, 'nudges'), { fromUid: store.user.uid, fromName: myName(), at: serverTimestamp() });
-    localStorage.setItem(key, String(Date.now()));
+    lsSet(key, String(Date.now()));
     toast(t('nudgeSent', { name: pData.profile?.displayName || '' }), '👊');
   } catch (e) {
     toast(t('nudgeFailed'), '⚠️');
@@ -278,7 +312,9 @@ async function nudge() {
 
 async function saveChallenge() {
   const target = Number($('ch-target').value);
-  if (!Number.isFinite(target) || target < 0 || target > 100000) return;
+  if ($('ch-target').value === '' || !Number.isFinite(target) || target < 0 || target > 100000) {
+    toast(t('invalidNumber', { field: t('chTarget'), min: 0, max: 100000 }), '⚠️'); return;
+  }
   const challenge = { week: thisWeekId(), type: $('ch-type').value, target };
   try {
     await updateDoc(doc(db, 'users', store.user.uid), { challenge });
@@ -308,11 +344,12 @@ export function initPartnerUI() {
     }
     toast(t('codeCopied'), '📋');
   });
-  $('partner-code-input').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+  $('partner-code-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); connect(); } });
   $('connect-partner-btn').addEventListener('click', connect);
   $('disconnect-partner-btn').addEventListener('click', disconnect);
   $('nudge-btn').addEventListener('click', nudge);
   $('save-challenge').addEventListener('click', saveChallenge);
   $('partner-select').addEventListener('change', e => { selectedId = e.target.value; watchPartner(); });
-  ['tasks', 'sessions', 'settings', 'lang'].forEach(evt => on(evt, () => { renderPartnerView(); renderChallengeForm(); }));
+  ['tasks', 'sessions', 'profile'].forEach(evt => on(evt, renderPartnerView));
+  on('settings', () => { renderPartnerView(); renderChallengeForm(); });
 }

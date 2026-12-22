@@ -3,8 +3,8 @@
 // and cached in localStorage so the UI is right before Firestore answers.
 import { db } from './firebase-config.js';
 import { doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { t, setLang } from './i18n.js';
-import { store, emit } from './store.js';
+import { t, setLang, getLang } from './i18n.js';
+import { store, emit, lsGet, lsSet, lsDel, saved } from './store.js';
 
 export const DEFAULT_SETTINGS = {
   language: 'en',
@@ -32,38 +32,80 @@ export const DEFAULT_SETTINGS = {
 
 const clone = o => JSON.parse(JSON.stringify(o));
 
+// Lists that are allowed to be empty ("remind me 0 times", no saved skills…).
+// The star and level lists need a fixed count, so a broken one falls back to the default.
+const MAY_BE_EMPTY = new Set(['remindDays', 'skills', 'memory']);
+const goodList = (key, base, list) => MAY_BE_EMPTY.has(key)
+  || (list.length === base.length && list.every(n => typeof n === 'number' && Number.isFinite(n)));
+
 function deepMerge(base, over) {
   if (!over || typeof over !== 'object') return base;
   for (const k of Object.keys(base)) {
     if (!(k in over)) continue;
     const b = base[k], o = over[k];
-    if (Array.isArray(b)) { if (Array.isArray(o) && o.length) base[k] = o.slice(); }
+    if (Array.isArray(b)) { if (Array.isArray(o) && goodList(k, b, o)) base[k] = clone(o); }
     else if (b && typeof b === 'object') deepMerge(b, o);
     else if (typeof o === typeof b) base[k] = o;
   }
   return base;
 }
 
+/** Same text for the same settings, whatever order the keys came in. */
+const stable = v => Array.isArray(v) ? `[${v.map(stable).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',')}}`
+  : JSON.stringify(v) ?? 'null';
+
+// The copy kept on this device belongs to one account (wq_settings_uid), so the
+// next person who signs in here never inherits someone else's settings.
+const CACHE_KEY = 'wq_settings', CACHE_UID = 'wq_settings_uid';
 let cached = null;
-try { cached = JSON.parse(localStorage.getItem('wq_settings') || 'null'); } catch (e) {}
+try { cached = JSON.parse(lsGet(CACHE_KEY) || 'null'); } catch (e) {}
 export let settings = deepMerge(clone(DEFAULT_SETTINGS), cached);
 
+function cacheSettings() {
+  lsSet(CACHE_KEY, JSON.stringify(settings));
+  if (store.user) lsSet(CACHE_UID, store.user.uid);
+}
+
+/** Fresh settings for a new account: the defaults, in the language on screen. */
+export const newAccountSettings = language => ({ ...clone(DEFAULT_SETTINGS), language });
+
+/** Signed out: forget this person's settings, keep only the language of the screen. */
+export function clearSettings() {
+  cached = null;
+  settings = newAccountSettings(getLang());
+  lsDel(CACHE_KEY); lsDel(CACHE_UID);
+}
+
+/** Use the settings saved on the profile. Returns true if anything changed. */
 export function applySettingsFromProfile(profile) {
-  settings = deepMerge(clone(DEFAULT_SETTINGS), profile?.settings || cached);
+  const before = stable(settings);
+  const mine = store.user && lsGet(CACHE_UID) === store.user.uid ? cached : null;
+  settings = deepMerge(clone(DEFAULT_SETTINGS), profile?.settings || mine);
   // Language chosen on this device before login wins over nothing saved yet
-  if (!profile?.settings) settings.language = localStorage.getItem('wq_lang') || settings.language;
+  if (!profile?.settings) settings.language = lsGet('wq_lang') || settings.language;
   // The AI became on for everyone: switch it on once for accounts that had it off from before
   if ((settings.assistant.aiV || 0) < 2) { settings.assistant.claude = true; settings.assistant.aiV = 2; }
-  localStorage.setItem('wq_settings', JSON.stringify(settings));
+  cacheSettings();
   setLang(settings.language);
+  return stable(settings) !== before;
 }
 
 export async function saveSettings(next) {
-  settings = deepMerge(clone(DEFAULT_SETTINGS), next);
-  localStorage.setItem('wq_settings', JSON.stringify(settings));
+  const prev = settings;
+  const mine = settings = deepMerge(clone(DEFAULT_SETTINGS), next);
+  cacheSettings();
   setLang(settings.language);
-  if (store.user) await updateDoc(doc(db, 'users', store.user.uid), { settings });
+  // Show the change right away; the save itself can take a moment (or wait for the internet)
   emit('settings');
+  if (!store.user) return;
+  try {
+    await saved(updateDoc(doc(db, 'users', store.user.uid), { settings }));
+  } catch (err) {
+    // Not saved: go back, unless something newer was set meanwhile
+    if (settings === mine) { settings = prev; cacheSettings(); setLang(settings.language); emit('settings'); }
+    throw err;
+  }
 }
 
 // ─── Derived helpers ───
@@ -241,9 +283,15 @@ export function setupSettingsModal(showToast) {
   document.getElementById('cancel-settings').addEventListener('click', close);
   document.getElementById('reset-settings').addEventListener('click', async () => {
     if (!confirm(t('confirmReset'))) return;
-    await saveSettings({ ...clone(DEFAULT_SETTINGS), language: settings.language });
-    openSettingsModal();
-    showToast(t('settingsSaved'), '⚙️');
+    // What the user taught the assistant isn't a setting: keep the name, skills and memory
+    const { skills, memory, name, aiV } = settings.assistant;
+    const next = newAccountSettings(settings.language);
+    Object.assign(next.assistant, { skills, memory, name, aiV });
+    try {
+      await saveSettings(next);
+      openSettingsModal();
+      showToast(t('settingsSaved'), '⚙️');
+    } catch (e) { showToast(t('saveFailed', { msg: e.message }), '⚠️'); }
   });
   document.getElementById('save-settings').addEventListener('click', async () => {
     const err = document.getElementById('settings-error');

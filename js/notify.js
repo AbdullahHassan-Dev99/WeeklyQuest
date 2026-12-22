@@ -2,7 +2,7 @@
 // Browser notifications, the timer beep, and the reminder loop
 // (task starting soon, daily study goal, exam countdown).
 // Reminders run while the app is open: there is no push server.
-import { store } from './store.js';
+import { store, lsGet, lsSet, lsDel } from './store.js';
 import { settings } from './settings.js';
 import { t } from './i18n.js';
 import { todayISO, toISODate, daysUntil } from './dates.js';
@@ -22,9 +22,10 @@ export async function requestNotifPermission() {
 
 export function notify(title, body = '', tag = 'wq') {
   if (!settings.notifications.enabled || !notifSupported() || Notification.permission !== 'granted') return;
-  const opts = { body, tag, icon: 'icon.svg', badge: 'icon.svg' };
+  // renotify: a second alert with the same tag still pops up and rings
+  const opts = { body, tag, renotify: true, icon: 'icon-192.png', badge: 'icon-192.png' };
   try {
-    if (swReg?.showNotification) swReg.showNotification(title, opts);
+    if (swReg?.showNotification) swReg.showNotification(title, opts).catch(e => console.warn('notify failed', e));
     else new Notification(title, opts);
   } catch (e) { console.warn('notify failed', e); }
 }
@@ -45,12 +46,17 @@ export function beep() {
   } catch (e) {}
 }
 
-// Remember which reminders already fired today so they fire once
+// Remember which reminders already fired today (per account) so they fire once
+const SENT = 'wq_notified_';
+const sentKey = () => `${SENT}${store.user?.uid || ''}_${todayISO()}`;
 function sentSet() {
-  const key = 'wq_notified_' + todayISO();
+  const key = sentKey();
   let s;
-  try { s = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { s = []; }
-  return { has: id => s.includes(id), add: id => { s.push(id); localStorage.setItem(key, JSON.stringify(s)); } };
+  try { s = JSON.parse(lsGet(key) || '[]'); } catch (e) { s = []; }
+  return { has: id => s.includes(id), add: id => { s.push(id); lsSet(key, JSON.stringify(s)); } };
+}
+function forgetOldDays() {
+  try { Object.keys(localStorage).filter(k => k.startsWith(SENT) && !k.endsWith(todayISO())).forEach(lsDel); } catch (e) {}
 }
 
 function checkReminders() {
@@ -70,7 +76,7 @@ function checkReminders() {
       const id = 'task_' + tk.id + '_' + tk.startTime;
       if (diff >= 0 && diff <= n.taskLeadMin && !sent.has(id)) {
         sent.add(id);
-        notify(t('nTaskSoon', { name: tk.name, min: diff }), '', id);
+        notify(diff ? t('nTaskSoon', { name: tk.name, min: diff }) : t('nTaskNow', { name: tk.name }), '', id);
       }
     }
   }
@@ -101,6 +107,7 @@ function checkReminders() {
 let loop = null;
 export function startReminderLoop() {
   clearInterval(loop);
+  forgetOldDays();
   setTimeout(checkReminders, 3000);
   loop = setInterval(checkReminders, 30000);
 }

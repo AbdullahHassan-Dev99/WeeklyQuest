@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>WeeklyQuest</title>
   <meta name="description" content="A gamified study tracker with focus timer, exams countdown, XP, streaks and partner accountability." />
-  <meta name="theme-color" content="#080b18" />
+  <meta name="theme-color" content="#1a0d10" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -14,33 +14,33 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Press+Start+2P&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=2026-12-21n" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css?v=2026-12-22a" />
   <!-- Version every module so a browser never mixes new HTML with old cached JS.
        Bump the version (?v=) on each release. -->
   <script type="importmap">
 {
     "imports": {
-      "./js/admin.js": "./js/admin.js?v=2026-12-21n",
-      "./js/ai-files.js": "./js/ai-files.js?v=2026-12-21n",
-      "./js/ai-pdf.js": "./js/ai-pdf.js?v=2026-12-21n",
-      "./js/ai-extras.js": "./js/ai-extras.js?v=2026-12-21n",
-      "./js/app.js": "./js/app.js?v=2026-12-21n",
-      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-21n",
-      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-21n",
-      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-21n",
-      "./js/assistant.js": "./js/assistant.js?v=2026-12-21n",
-      "./js/attachments.js": "./js/attachments.js?v=2026-12-21n",
-      "./js/dates.js": "./js/dates.js?v=2026-12-21n",
-      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-21n",
-      "./js/guide.js": "./js/guide.js?v=2026-12-21n",
-      "./js/i18n.js": "./js/i18n.js?v=2026-12-21n",
-      "./js/notify.js": "./js/notify.js?v=2026-12-21n",
-      "./js/partner.js": "./js/partner.js?v=2026-12-21n",
-      "./js/settings.js": "./js/settings.js?v=2026-12-21n",
-      "./js/stats.js": "./js/stats.js?v=2026-12-21n",
-      "./js/store.js": "./js/store.js?v=2026-12-21n",
-      "./js/study.js": "./js/study.js?v=2026-12-21n"
+      "./js/admin.js": "./js/admin.js?v=2026-12-22a",
+      "./js/ai-files.js": "./js/ai-files.js?v=2026-12-22a",
+      "./js/ai-pdf.js": "./js/ai-pdf.js?v=2026-12-22a",
+      "./js/ai-extras.js": "./js/ai-extras.js?v=2026-12-22a",
+      "./js/app.js": "./js/app.js?v=2026-12-22a",
+      "./js/assistant-claude.js": "./js/assistant-claude.js?v=2026-12-22a",
+      "./js/assistant-fun.js": "./js/assistant-fun.js?v=2026-12-22a",
+      "./js/assistant-kb.js": "./js/assistant-kb.js?v=2026-12-22a",
+      "./js/assistant.js": "./js/assistant.js?v=2026-12-22a",
+      "./js/attachments.js": "./js/attachments.js?v=2026-12-22a",
+      "./js/dates.js": "./js/dates.js?v=2026-12-22a",
+      "./js/firebase-config.js": "./js/firebase-config.js?v=2026-12-22a",
+      "./js/guide.js": "./js/guide.js?v=2026-12-22a",
+      "./js/i18n.js": "./js/i18n.js?v=2026-12-22a",
+      "./js/notify.js": "./js/notify.js?v=2026-12-22a",
+      "./js/partner.js": "./js/partner.js?v=2026-12-22a",
+      "./js/settings.js": "./js/settings.js?v=2026-12-22a",
+      "./js/stats.js": "./js/stats.js?v=2026-12-22a",
+      "./js/store.js": "./js/store.js?v=2026-12-22a",
+      "./js/study.js": "./js/study.js?v=2026-12-22a"
     }
   }
   </script>
@@ -48,10 +48,11 @@
   <script>
     // Apply saved language/theme before first paint to avoid a flash
     (function () {
-      var l = localStorage.getItem('wq_lang') || 'en';
+      var l = 'en', th = '';
+      try { l = localStorage.getItem('wq_lang') || l; th = localStorage.getItem('wq_theme') || ''; } catch (e) {}   // storage blocked
       document.documentElement.lang = l;
       document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
-      var th = localStorage.getItem('wq_theme'); if (!th || th === 'cosmic') th = 'eclipse';
+      if (!/^(eclipse|swamp|aurora|academia|abyss|apothecary|mono|cyberpunk|ember|ocean|rose|matrix)$/.test(th)) th = 'eclipse';   // none yet, or one that was removed
       document.documentElement.dataset.theme = th;
     })();
   </script>
@@ -186,6 +187,7 @@
           <button id="lang-btn" class="dropdown-item">🌐 <span data-i18n="language">العربية</span></button>
           <button id="install-btn" class="dropdown-item hidden">💻 <span data-i18n="installApp">Install app</span></button>
           <button id="notif-btn" class="dropdown-item">🔔 <span data-i18n="enableNotifs">Enable notifications</span></button>
+          <button id="admin-btn" class="dropdown-item hidden">🛡️ <span data-i18n="adminTitle">Admin</span></button>
           <hr class="dropdown-divider" />
           <button id="logout-btn" class="dropdown-item danger">🚪 <span data-i18n="logout">Logout</span></button>
         </div>
@@ -317,7 +319,7 @@
           <h2 class="panel-title" data-i18n="studyZone">Study</h2>
         </div>
         <div class="study-head-stats">
-          <span class="study-stat" id="streak-chip"><span class="study-stat-icon">🔥</span><strong id="streak-num">0</strong> <span data-i18n="streakDays">day streak</span></span>
+          <span class="study-stat" id="streak-chip"><span class="study-stat-icon">🔥</span><span id="streak-num"></span></span>
           <span class="study-stat money" id="wallet-chip" title=""><span class="study-stat-icon">$</span><strong id="wallet-total" dir="ltr">0</strong></span>
         </div>
       </div>
@@ -329,14 +331,14 @@
             <button class="timer-mode" data-mode="short" data-i18n="modeShort">Short break</button>
             <button class="timer-mode" data-mode="long" data-i18n="modeLong">Long break</button>
           </div>
-          <div class="focus-lengths" id="focus-lengths" role="group" aria-label="Focus length"></div>
+          <div class="focus-lengths" id="focus-lengths" role="group" data-i18n-aria="focusLenLabel" aria-label="Focus length"></div>
           <div class="tree-stage" id="tree-stage" aria-hidden="true"></div>
           <div class="tree-caption" id="tree-caption"></div>
           <div class="timer-time" id="timer-time" dir="ltr">25:00</div>
           <div class="timer-track"><div class="timer-progress" id="timer-progress"></div></div>
           <div class="timer-cycle" id="timer-cycle"></div>
           <div class="timer-selects">
-            <select id="timer-task" class="select-field" aria-label="Task"></select>
+            <select id="timer-task" class="select-field" data-i18n-aria="taskLabel" aria-label="Task"></select>
           </div>
           <div class="timer-buttons">
             <button class="btn btn-primary" id="timer-start" data-i18n="start">▶ Start</button>
@@ -521,7 +523,7 @@
           <p class="partner-card-desc" data-i18n="yourCodeDesc">Share this code with your partner so they can connect to you.</p>
           <div class="invite-code-box">
             <span class="code-text" id="invite-code-text" dir="ltr">…</span>
-            <button class="copy-btn" id="copy-code-btn" title="Copy">📋</button>
+            <button class="copy-btn" id="copy-code-btn" data-i18n-title="copy" title="Copy">📋</button>
           </div>
           <p class="code-hint" data-i18n="codeResets">Code resets every week.</p>
         </div>
@@ -869,15 +871,15 @@
     <div id="ai-files" class="ai-files hidden"></div>
     <div id="ai-slash" class="ai-slash hidden" role="listbox"></div>
     <form id="ai-form" class="ai-form" autocomplete="off">
+      <textarea id="ai-input" rows="1" placeholder="Tell me what to do…" enterkeyhint="send"></textarea>
       <button id="ai-attach" class="ai-attach" type="button" title="Attach a picture or file" aria-label="Attach a picture or file">📎</button>
       <input id="ai-file" type="file" multiple hidden />
       <button id="ai-mic" class="ai-attach ai-mic" type="button" title="Speak" aria-label="Speak">🎤</button>
       <button id="ai-mic-lang" class="ai-mic-lang" type="button" title="Voice language">ع</button>
-      <input id="ai-input" type="text" placeholder="Tell me what to do…" enterkeyhint="send" />
       <button id="ai-send" class="btn btn-primary" type="submit">➤</button>
     </form>
   </div>
 
-<script type="module" src="./js/app.js"></script>
+<script type="module" src="./js/app.js?v=2026-12-22a"></script>
 </body>
 </html>

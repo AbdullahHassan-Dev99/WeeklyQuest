@@ -85,12 +85,18 @@ let idSeq = 0;
 export function fromOpenAI(data) {
   const choice = data?.choices?.[0];
   const msg = choice?.message || {};
-  const content = [];
+  const content = [], ids = new Set();
   if (typeof msg.content === 'string' && msg.content.trim()) content.push({ type: 'text', text: msg.content });
   for (const tc of msg.tool_calls || []) {
-    let input = {};
-    try { input = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {}; } catch (e) { input = {}; }
-    const block = { type: 'tool_use', id: tc.id || `call_${Date.now().toString(36)}_${idSeq++}`, name: tc.function?.name, input };
+    if (!tc.function?.name) continue;
+    let input = {}, cut = false;
+    // Arguments that don't parse were cut off by the length limit: the site tells the model to send less
+    try { input = tc.function.arguments ? JSON.parse(tc.function.arguments) : {}; } catch (e) { cut = true; }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) input = {};
+    const id = tc.id && !ids.has(tc.id) ? tc.id : `call_${Date.now().toString(36)}_${idSeq++}`;      // every call needs its own id
+    ids.add(id);
+    const block = { type: 'tool_use', id, name: tc.function.name, input };
+    if (cut) block._cut = true;
     const sig = tc.extra_content?.google?.thought_signature;
     if (sig) block._sig = sig;
     content.push(block);
@@ -106,7 +112,7 @@ async function readStream(r, onFirst) {
   const reader = r.body.getReader();
   const dec = new TextDecoder();
   let buf = '', text = '', finish = null, usage = {}, first = false;
-  const calls = [];
+  const calls = [], open = {};          // open[index] = the call that index is writing now
   const take = line => {
     if (!line.startsWith('data:')) return;
     const d = line.slice(5).trim();
@@ -119,10 +125,16 @@ async function readStream(r, onFirst) {
     const dl = ch.delta || {};
     if (typeof dl.content === 'string') text += dl.content;
     for (const tc of dl.tool_calls || []) {
-      const i = tc.index ?? calls.length;
-      const c = calls[i] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
+      // Several calls at once can all come with index 0, each with its own id and name.
+      // A new id, or a name when this call already has one, starts another call.
+      let c = tc.index === undefined ? calls.at(-1) : open[tc.index];
+      if (!c || (tc.id && c.id && tc.id !== c.id) || (tc.function?.name && c.function.name)) {
+        c = { id: '', type: 'function', function: { name: '', arguments: '' } };
+        calls.push(c);
+      }
+      open[tc.index ?? 0] = c;
       if (tc.id) c.id = tc.id;
-      if (tc.function?.name) c.function.name += tc.function.name;
+      if (tc.function?.name) c.function.name = tc.function.name;
       if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
       if (tc.extra_content) c.extra_content = { ...(c.extra_content || {}), ...tc.extra_content, google: { ...(c.extra_content?.google || {}), ...(tc.extra_content.google || {}) } };
     }
@@ -136,7 +148,7 @@ async function readStream(r, onFirst) {
     while ((k = buf.indexOf('\n')) >= 0) { take(buf.slice(0, k).replace(/\r$/, '')); buf = buf.slice(k + 1); }
   }
   if (buf) take(buf.trim());
-  return { choices: [{ message: { content: text, tool_calls: calls.filter(Boolean) }, finish_reason: finish }], usage };
+  return { choices: [{ message: { content: text, tool_calls: calls }, finish_reason: finish }], usage };
 }
 
 // Big jobs (files, PDFs, study packs) need a stronger model; Flash-Lite writes thin documents
@@ -147,6 +159,7 @@ export async function askGemini(env, messages, { deep = false } = {}) {
   const body = { messages: toOpenAI(messages), tools: GEMINI_TOOLS, tool_choice: 'auto', max_tokens: deep ? 32000 : 16000, reasoning_effort: deep ? 'medium' : (env.GEMINI_EFFORT || 'low'), stream: true, stream_options: { include_usage: true } };
   let last;
   const started = Date.now();
+  let unsigned = false;                 // already retried without the models' own signatures
   // Two passes over the models: a model that was busy (503/429) a moment ago often answers on the second try.
   // A model that got stuck isn't tried again.
   const skip = new Set();
@@ -174,7 +187,12 @@ export async function askGemini(env, messages, { deep = false } = {}) {
         const data = await readStream(r, writing);
         clearTimeout(timer);
         console.log('gemini', model, 200, Date.now() - t0, 'ms');
-        return { model, ...fromOpenAI(data) };
+        const { content: text, tool_calls: made } = data.choices[0].message;
+        if (text.trim() || made.length) return { model, ...fromOpenAI(data) };
+        // Now and then a model answers with nothing at all: ask another one
+        skip.add(model);
+        last = new ProviderError(502, `${model}: empty answer (${data.choices[0].finish_reason || 'no reason'})`, 'empty');
+        continue;
       }
     } catch (e) {
       clearTimeout(timer);
@@ -194,11 +212,18 @@ export async function askGemini(env, messages, { deep = false } = {}) {
     try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
     const err = (Array.isArray(data) ? data[0] : data)?.error || {};
     last = new ProviderError(r.status, `${model}: ${String(err.message || text || `HTTP ${r.status}`).slice(0, 380)}`, err.status || null);
-    // A model the key can't use, that is overloaded, or out of free quota: try the next one. Anything else: stop.
-    const tryNext = r.status === 404 || r.status === 503 || r.status === 500 || r.status === 429
-      || (r.status === 400 && /model/i.test(last.message) && /not found|not supported|unknown/i.test(last.message));
-    if (!tryNext) break;
-    if (r.status === 404 || r.status === 400) skip.add(model);   // not available to this key: skip it next pass
+    // Newer models want a "thought signature" with every earlier tool call. When the call was made by
+    // another model there is none that fits, and Google's documented placeholder is accepted instead.
+    if (r.status === 400 && /thought.?signature/i.test(last.message) && !unsigned) {
+      unsigned = true;
+      for (const m of body.messages) for (const c of m.tool_calls || []) c.extra_content = { google: { thought_signature: 'skip_thought_signature_validator' } };
+      queue.splice(qi + 1, 0, model);
+      continue;
+    }
+    // A wrong key fails with every model. Anything else (busy, out of free quota, a setting this model
+    // doesn't know) is worth trying with the next one.
+    if (r.status === 401 || /api key/i.test(last.message)) break;
+    if (![429, 500, 502, 503].includes(r.status)) skip.add(model);   // it would only refuse again
   }
   throw last;
 }

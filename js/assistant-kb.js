@@ -5,6 +5,9 @@
 //  that can read the user's real numbers and offer buttons.
 // ═══════════════════════════════════════════════════════
 import { store } from './store.js';
+import { arCount } from './i18n.js';
+const B = (n, word) => '<b>' + arCount(+n || 0, word, false, '</b>');        // "<b>5</b> أيام"
+const E = (n, word) => `<b>${n}</b> ${word}${+n === 1 ? '' : 's'}`;            // "<b>5</b> days"
 import { settings, calcLevel, levelsList } from './settings.js';
 import { computeStreak } from './study.js';
 
@@ -32,14 +35,14 @@ const TOPICS = [
     k: 'ابدا:2, ابدأ:2, ابتدي:2, بدايه:2, البدايه:2, اول خطوه:3, استخدم:2, استعمل:2, الموقع:1, الابلكيشن:1, البرنامج:1, شغال ازاي:3, بيشتغل ازاي:3, اعمل ايه فيه:2, start:2, begin:2, get started:3, getting started:3, use this:2, use the app:3, how does it work:3, how it works:3, first step:3, new here:3',
     a: L => L === 'ar'
       ? `<b>تبدأ كده في 4 خطوات:</b><ol>
-<li>📚 <b>ضيف موادك</b>: قولي <i>ضيف مادة فيزيا</i>، أو من تاب المذاكرة.</li>
-<li>📝 <b>ضيف مهامك</b>: دوس <b>＋</b> في "مهامي"، أو قولي <i>ضيف مذاكرة فيزيا بكرة الساعة 5</i>.</li>
+<li>📚 <b>ضيف موادك</b>: قولي <i>ضيف مادة فيزيا</i>، أو من زرار <b>المواد</b> في "مهامي".</li>
+<li>📝 <b>ضيف مهامك</b>: دوس <b>+ مهمة جديدة</b> في "مهامي"، أو قولي <i>ضيف مذاكرة فيزيا بكرة الساعة 5</i>.</li>
 <li>⏱️ <b>ذاكر بالتايمر</b>: قولي <i>شغل التايمر</i> وركز 25 دقيقة.</li>
 <li>✅ <b>خلّص المهام</b>: كل مهمة بتخلصها بتديك XP وبترفع ليفلك 🔥</li></ol>
 ولو مش عارف تعمل إيه في أي وقت، اسألني <b>أعمل إيه دلوقتي؟</b>`
       : `<b>Getting started in 4 steps:</b><ol>
-<li>📚 <b>Add your subjects</b>: say <i>add subject physics</i>, or use the Study tab.</li>
-<li>📝 <b>Add tasks</b>: press <b>＋</b> in "My Tasks", or say <i>add study physics tomorrow at 5</i>.</li>
+<li>📚 <b>Add your subjects</b>: say <i>add subject physics</i>, or press <b>Subjects</b> in "My Tasks".</li>
+<li>📝 <b>Add tasks</b>: press <b>+ Add Quest</b> in "My Tasks", or say <i>add study physics tomorrow at 5</i>.</li>
 <li>⏱️ <b>Study with the timer</b>: say <i>start timer</i> and focus for 25 minutes.</li>
 <li>✅ <b>Finish tasks</b>: each one gives you XP and levels you up 🔥</li></ol>
 Whenever you're unsure, ask me <b>what should I do now?</b>`,
@@ -54,8 +57,8 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     k: 'اضيف:2, اضف:2, ضيف:2, اعمل مهمه:3, مهمه جديده:3, مهمه:1, تاسك:1, اكتب مهمه:3, add:2, create:2, new task:3, task:1, make a task:3',
     need: 'اضيف|اضف|ضيف|اعمل|جديده|حط|add|create|new|make',
     a: L => L === 'ar'
-      ? 'عشان تضيف مهمة: دوس <b>＋</b> في تاب "مهامي" واكتب الاسم واليوم والساعة والأولوية. أو ببساطة قولي هنا: <i>ضيف مذاكرة فيزيا بكرة من 5 لـ 7 أولوية عالية</i>، ولو نسيت حاجة هسألك عليها.'
-      : 'To add a task: press <b>＋</b> in "My Tasks" and fill in the name, day, time and priority. Or just tell me: <i>add study physics tomorrow from 5 to 7 high priority</i>, and I\'ll ask about anything missing.',
+      ? 'عشان تضيف مهمة: دوس <b>+ مهمة جديدة</b> في "مهامي" واكتب الاسم واليوم والساعة والأولوية. أو ببساطة قولي هنا: <i>ضيف مذاكرة فيزيا بكرة من 5 لـ 7 أولوية عالية</i>، ولو نسيت حاجة هسألك عليها.'
+      : 'To add a task: press <b>+ Add Quest</b> in "My Tasks" and fill in the name, day, time and priority. Or just tell me: <i>add study physics tomorrow from 5 to 7 high priority</i>, and I\'ll ask about anything missing.',
     b: L => [{ label: L === 'ar' ? '➕ افتح إضافة مهمة' : '➕ Open add task', run: openAddTask }],
   },
   {
@@ -101,7 +104,7 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
       const lv = calcLevel(xp), list = levelsList(), next = list.find(l => l.xp > xp);
       const need = next ? next.xp - xp : 0;
       return L === 'ar'
-        ? `إنت في <b>ليفل ${lv.level}</b> (${lv.name}) ومعاك <b>${xp} XP</b>.${next ? ` فاضلك <b>${need} XP</b> وتوصل ليفل ${next.level}، يعني تقريباً ${Math.ceil(need / (settings.xp.high || 50))} مهام أولويتها عالية 💪` : ' ده أعلى ليفل، إنت أسطورة 👑'}<br>الليفل بيعلى لوحده كل ما تجمع XP من المهام والتايمر.`
+        ? `إنت في <b>ليفل ${lv.level}</b> (${lv.name}) ومعاك <b>${xp} XP</b>.${next ? ` فاضلك <b>${need} XP</b> وتوصل ليفل ${next.level}، يعني تقريباً ${arCount(Math.ceil(need / (settings.xp.high || 50)), 'مهمة')} أولويتها عالية 💪` : ' ده أعلى ليفل، إنت أسطورة 👑'}<br>الليفل بيعلى لوحده كل ما تجمع XP من المهام والتايمر.`
         : `You're <b>level ${lv.level}</b> (${lv.name}) with <b>${xp} XP</b>.${next ? ` You need <b>${need} XP</b> more for level ${next.level}, about ${Math.ceil(need / (settings.xp.high || 50))} high-priority tasks 💪` : ' That\'s the top level 👑'}<br>Levels go up by themselves as you collect XP from tasks and the timer.`;
     },
   },
@@ -111,8 +114,8 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     a: L => {
       const s = settings.streak, cur = computeStreak();
       return L === 'ar'
-        ? `السلسلة 🔥 هي عدد الأيام ورا بعض اللي اشتغلت فيها. اليوم بيتحسب لو خلصت <b>${s.minTasks}</b> مهمة على الأقل أو ذاكرت <b>${s.minMinutes}</b> دقيقة. ولو فوّت يوم، عندك <b>${s.freezesPerWeek}</b> تجميد في الأسبوع بيحمي السلسلة.<br>سلسلتك دلوقتي <b>${cur.streak}</b> يوم، وأحسن سلسلة <b>${Math.max(cur.best, store.profile?.bestStreak || 0)}</b>.`
-        : `Your 🔥 streak counts days in a row you worked. A day counts if you finish at least <b>${s.minTasks}</b> task(s) or study <b>${s.minMinutes}</b> minutes. Miss a day and one of your <b>${s.freezesPerWeek}</b> weekly freezes saves it.<br>Your streak is <b>${cur.streak}</b> days; best <b>${Math.max(cur.best, store.profile?.bestStreak || 0)}</b>.`;
+        ? `السلسلة 🔥 هي عدد الأيام ورا بعض اللي اشتغلت فيها. اليوم بيتحسب لو خلصت ${B(s.minTasks, 'مهمة')} على الأقل أو ذاكرت ${B(s.minMinutes, 'دقيقة')}. ولو فوّت يوم، عندك ${B(s.freezesPerWeek, 'تجميد')} في الأسبوع بيحمي السلسلة.<br>سلسلتك دلوقتي ${B(cur.streak, 'يوم')}، وأحسن سلسلة <b>${Math.max(cur.best, store.profile?.bestStreak || 0)}</b>.`
+        : `Your 🔥 streak counts days in a row you worked. A day counts if you finish at least ${E(s.minTasks, 'task')} or study <b>${s.minMinutes}</b> minutes. Miss a day and one of your <b>${s.freezesPerWeek}</b> weekly freezes saves it.<br>Your streak is ${E(cur.streak, 'day')}; best <b>${Math.max(cur.best, store.profile?.bestStreak || 0)}</b>.`;
     },
   },
   {
@@ -121,7 +124,7 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     a: L => {
       const p = settings.pomodoro;
       return L === 'ar'
-        ? `التايمر (بومودورو): تركز <b>${p.focus}</b> دقيقة، وبعدها بريك <b>${p.shortBreak}</b> دقايق، وكل <b>${p.longEvery}</b> جلسات بريك طويل <b>${p.longBreak}</b> دقيقة. هتلاقيه في تاب "المذاكرة"، وتقدر تربطه بمهمة أو مادة، والوقت بيتسجل لوحده.<br>أو قولي <i>شغل التايمر على مذاكرة فيزيا</i>.`
+        ? `التايمر (بومودورو): تركز ${B(p.focus, 'دقيقة')}، وبعدها بريك ${B(p.shortBreak, 'دقيقة')}، وكل ${B(p.longEvery, 'جلسة')} بريك طويل ${B(p.longBreak, 'دقيقة')}. هتلاقيه في تاب "المذاكرة"، وتقدر تربطه بمهمة أو مادة، والوقت بيتسجل لوحده.<br>أو قولي <i>شغل التايمر على مذاكرة فيزيا</i>.`
         : `The timer (pomodoro): focus <b>${p.focus}</b> min, then a <b>${p.shortBreak}</b> min break, and every <b>${p.longEvery}</b> sessions a long <b>${p.longBreak}</b> min break. It's in the Study tab; link it to a task or subject and the time is logged for you.<br>Or tell me <i>start timer on study physics</i>.`;
     },
     b: (L, x) => [
@@ -134,16 +137,16 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     k: 'اسجل:2, تسجيل:2, سجل:1, دقايق:1, ذاكرت برا:3, من غير تايمر:3, log:2, record:2, manually:2',
     need: 'اسجل|تسجيل|سجل|log|record|manual',
     a: L => L === 'ar'
-      ? 'لو ذاكرت من غير التايمر، سجل الوقت بإيدك من زرار <b>سجل</b> في تاب "المذاكرة"، أو قولي <i>سجل 45 دقيقة فيزيا</i>.'
-      : 'If you studied without the timer, log it with the <b>Log</b> button in the Study tab, or tell me <i>log 45 minutes physics</i>.',
+      ? 'لو ذاكرت من غير التايمر، افتح "المذاكرة" ودوس <b>سجّل وقت مذاكرة بإيدك</b> تحت التايمر، أو قولي <i>سجل 45 دقيقة فيزيا</i>.'
+      : 'If you studied without the timer, open Study and press <b>Log study time manually</b> under the timer, or tell me <i>log 45 minutes physics</i>.',
     b: L => [{ label: L === 'ar' ? '📚 تاب المذاكرة' : '📚 Study tab', run: goTab('study') }],
   },
   {
     id: 'subjects',
     k: 'ماده:3, مواد:3, المواد:3, موادي:3, subject:3, subjects:3, categories:2, تصنيف:2, لون الماده:3',
     a: L => L === 'ar'
-      ? 'المواد بتنظم مهامك ومذاكرتك (كل مادة ليها لون). تضيف مادة من تاب "المذاكرة" ← <b>المواد</b>، أو قولي <i>ضيف مادة كيمياء</i>. ولما تكتب مهمة فيها اسم مادة، بربطها بيها لوحدي.'
-      : 'Subjects group your tasks and study (each has a colour). Add one in the Study tab → <b>Subjects</b>, or tell me <i>add subject chemistry</i>. When a task name mentions a subject, I link it for you.',
+      ? 'المواد بتنظم مهامك ومذاكرتك (كل مادة ليها لون). تضيف مادة من زرار <b>المواد</b> في "مهامي"، أو قولي <i>ضيف مادة كيمياء</i>. ولما تكتب مهمة فيها اسم مادة، بربطها بيها لوحدي.'
+      : 'Subjects group your tasks and study (each has a colour). Add one with the <b>Subjects</b> button in "My Tasks", or tell me <i>add subject chemistry</i>. When a task name mentions a subject, I link it for you.',
     b: L => [{ label: L === 'ar' ? '📚 المواد' : '📚 Subjects', run: () => { goTab('schedule')(); setTimeout(() => $('manage-categories-btn')?.click(), 60); } }],
   },
   {
@@ -152,8 +155,8 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     a: L => {
       const e = settings.exams;
       return L === 'ar'
-        ? `ضيف امتحاناتك من تاب "المذاكرة" ← <b>＋ امتحان</b>، أو قولي <i>ضيف امتحان فيزيا يوم 20/12 الساعة 9 الصبح</i>.${e.boostEnabled ? ` قبل الامتحان بـ <b>${e.boostDays}</b> أيام، مهام المادة دي بتاخد أولوية أعلى لوحدها، وآخر <b>${e.criticalDays}</b> يوم بتبقى حرجة.` : ''} وأقدر أعملك خطة مذاكرة لحد الامتحان.`
-        : `Add exams in the Study tab → <b>＋ Exam</b>, or tell me <i>add exam physics on 20/12 at 9am</i>.${e.boostEnabled ? ` <b>${e.boostDays}</b> days before an exam, that subject's tasks get a priority boost, and in the last <b>${e.criticalDays}</b> days they become critical.` : ''} I can also make you a study plan up to the exam.`;
+        ? `عشان تضيف امتحان قولي <i>ضيف امتحان فيزيا يوم 20/12 الساعة 9 الصبح</i>.${e.boostEnabled ? ` قبل الامتحان بـ ${B(e.boostDays, 'يوم')}، مهام المادة دي بتاخد أولوية أعلى لوحدها، وآخر ${B(e.criticalDays, 'يوم')} بتبقى حرجة.` : ''} وأقدر أعملك خطة مذاكرة لحد الامتحان.`
+        : `To add an exam, tell me <i>add exam physics on 20/12 at 9am</i>.${e.boostEnabled ? ` <b>${e.boostDays}</b> days before an exam, that subject's tasks get a priority boost, and in the last <b>${e.criticalDays}</b> days they become critical.` : ''} I can also make you a study plan up to the exam.`;
     },
     b: (L, x) => [
       { label: L === 'ar' ? '📝 ضيف امتحان' : '📝 Add an exam', run: () => store.study?.openExamModal() },
@@ -172,8 +175,8 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     id: 'attach',
     k: 'ملف:4, ملفات:4, pdf:4, فيديو:3, صوره:3, لينك:3, رابط:3, ارفع:3, مرفق:4, مرفقات:4, attach:4, attachment:4, file:4, files:4, upload:4, link:3, video:3',
     a: L => L === 'ar'
-      ? `تقدر تحط ملفات (PDF، صور، فيديوهات…) أو لينكات على أي مهمة: افتح المهمة ← <b>المرفقات</b> ← <b>📎 ملف</b> أو <b>🔗 لينك</b>. أكبر حجم ملف <b>${settings.attachments.maxFileMB} ميجا</b> (تغيره من الإعدادات). والمهمة اللي عليها مرفقات بيبان جنبها 📎.`
-      : `You can attach files (PDF, images, videos…) or links to any task: open the task → <b>Attachments</b> → <b>📎 File</b> or <b>🔗 Link</b>. Max file size is <b>${settings.attachments.maxFileMB} MB</b> (change it in Settings). Tasks with attachments show 📎.`,
+      ? `تقدر تحط ملفات (PDF، صور، فيديوهات…) أو لينكات على أي مهمة: افتح المهمة ← <b>ملفات ولينكات</b> ← <b>📎 ضيف ملف</b> أو <b>🔗 ضيف لينك</b>. أكبر حجم ملف <b>${settings.attachments.maxFileMB} ميجا</b> (تغيره من الإعدادات). والمهمة اللي عليها مرفقات بيبان جنبها 📎.`
+      : `You can attach files (PDF, images, videos…) or links to any task: open the task → <b>Files & links</b> → <b>📎 Add file</b> or <b>🔗 Add link</b>. Max file size is <b>${settings.attachments.maxFileMB} MB</b> (change it in Settings). Tasks with attachments show 📎.`,
     b: L => [{ label: L === 'ar' ? '➕ مهمة جديدة' : '➕ New task', run: openAddTask }],
   },
   {
@@ -181,8 +184,8 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     k: 'الاسبوع كله:3, كل الايام:3, شكل:1, عرض:2, جدول:2, اسبوع:1, الاسبوع:1, تايم تيبل:3, timetable:3, view:2, views:2, table:2, week view:3, grid:2, شبكه:2, الساعات:1',
     need: 'شكل|عرض|جدول|تايم|اسبوع|view|table|grid|شبكه|timetable|week',
     a: L => L === 'ar'
-      ? 'في "مهامي" عندك 3 أشكال من الزراير اللي فوق: <b>📋 جدول</b> (قايمة)، <b>🗓️ الأسبوع</b> (الأيام والساعات قدام بعض)، و<b>⏰ اليوم بالساعة</b>. واختار الشكل اللي يفتح لوحده من الإعدادات.'
-      : '"My Tasks" has 3 views (buttons on top): <b>📋 Table</b>, <b>🗓️ Week</b> (days × hours) and <b>⏰ Timetable</b>. Pick the default one in Settings.',
+      ? 'في "مهامي" عندك 3 أشكال من الزراير اللي فوق: <b>جدول</b> (قايمة)، <b>بالساعة</b> (اليوم كله ساعة بساعة)، و<b>الأسبوع</b> (الأيام والساعات قدام بعض). واختار الشكل اللي يفتح لوحده من الإعدادات.'
+      : '"My Tasks" has 3 views (buttons on top): <b>Table</b>, <b>By Hour</b> (the whole day, hour by hour) and <b>Week</b> (days × hours). Pick the default one in Settings.',
     b: L => [{ label: L === 'ar' ? '📋 مهامي' : '📋 My Tasks', run: goTab('schedule') }],
   },
   {
@@ -205,37 +208,37 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     id: 'settings',
     k: 'اعدادات:3, الاعدادات:3, ضبط:2, settings:3, options:2, preferences:2, customize:2, اخصص:2',
     a: L => L === 'ar'
-      ? 'الإعدادات: دوس على صورتك فوق ← <b>⚙️ الإعدادات</b>. من هناك تغير كل الأرقام: XP كل أولوية، وقت التايمر، السلسلة، الإشعارات، الامتحانات، حجم الملفات، وإعدادات المساعد.'
-      : 'Settings: tap your avatar at the top → <b>⚙️ Settings</b>. You can change every number there: XP per priority, timer lengths, streak rules, notifications, exams, file size and assistant options.',
+      ? 'الإعدادات: دوس على حروف اسمك فوق ← <b>⚙️ الإعدادات</b>. من هناك تغير كل الأرقام: XP كل أولوية، وقت التايمر، السلسلة، الإشعارات، الامتحانات، حجم الملفات، وإعدادات المساعد.'
+      : 'Settings: tap your initials at the top → <b>⚙️ Settings</b>. You can change every number there: XP per priority, timer lengths, streak rules, notifications, exams, file size and assistant options.',
     b: L => [{ label: L === 'ar' ? '⚙️ افتح الإعدادات' : '⚙️ Open Settings', run: openSettings }],
   },
   {
     id: 'lang',
     k: 'لغه:3, اللغه:3, عربي:2, انجليزي:2, انجلش:2, language:3, arabic:2, english:2',
-    a: L => L === 'ar' ? 'تغير اللغة من زرار <b>🌐</b> فوق، أو من الإعدادات.' : 'Switch language with the <b>🌐</b> button at the top, or in Settings.',
+    a: L => L === 'ar' ? 'تغير اللغة من القايمة: دوس على حروف اسمك فوق ← <b>🌐 English</b>. أو من الإعدادات.' : 'Switch language from the menu: tap your initials at the top → <b>🌐 العربية</b>. Or in Settings.',
     b: L => [{ label: L === 'ar' ? '🌐 غير اللغة' : '🌐 Switch language', run: click('lang-btn') }],
   },
   {
     id: 'theme',
     k: 'دارك:3, الوان:2, لون:1, فاتح:2, غامق:2, ثيم:3, dark:3, light:2, theme:3, mode:1, night:2',
-    a: L => L === 'ar' ? 'الموقع فيه 5 ثيمات ألوان، وكلها غامقة (مفيش وضع فاتح): 🌌 Cosmic، 🔥 Ember، 🌊 Ocean، 🌹 Rose Gold، 💻 Matrix. غيره من زرار الثيم فوق، أو قولي <b>خلي الثيم أزرق</b>.'
-      : 'The site has 5 color themes, all dark (there\'s no light mode): 🌌 Cosmic, 🔥 Ember, 🌊 Ocean, 🌹 Rose Gold, 💻 Matrix. Change it with the theme button at the top, or tell me <b>make the theme blue</b>.',
+    a: L => L === 'ar' ? 'الموقع فيه 12 ثيم، وكلهم غامقين (مفيش وضع فاتح)، وفيهم أبيض وأسود. غيره من المربع الملوّن 🎨 فوق، أو قولي <b>خلي الثيم أزرق</b>.'
+      : 'The site has 12 themes, all dark (there\'s no light mode), one of them Black & White. Change it with the coloured square 🎨 at the top, or tell me <b>make the theme blue</b>.',
     b: L => [{ label: L === 'ar' ? '🎨 الثيمات' : '🎨 Themes', run: click('theme-toggle-btn') }],
   },
   {
     id: 'notif',
     k: 'اشعارات:3, الاشعارات:3, اشعار:3, تنبيه:3, تنبيهات:3, فكرني:1, يفكرني:2, notification:3, notifications:3, reminder:2, reminders:2, alert:2',
     a: L => L === 'ar'
-      ? `فعّل الإشعارات من زرار 🔔 فوق (والمتصفح هيطلب إذن). بعدها هفكرك قبل كل مهمة بـ <b>${settings.notifications.taskLeadMin}</b> دقايق، وبالامتحانات، وتذكير يومي الساعة <b>${settings.notifications.dailyReminderTime}</b>. وتظبط كل ده من الإعدادات.`
-      : `Turn on notifications with the 🔔 button (your browser will ask). Then I remind you <b>${settings.notifications.taskLeadMin}</b> min before tasks, about exams, and daily at <b>${settings.notifications.dailyReminderTime}</b>. Adjust it all in Settings.`,
+      ? `فعّل الإشعارات من القايمة: حروف اسمك فوق ← <b>🔔 تفعيل الإشعارات</b> (والمتصفح هيطلب إذن). بعدها، والموقع مفتوح، هفكرك قبل كل مهمة بـ ${B(settings.notifications.taskLeadMin, 'دقيقة')}، وبالامتحانات، وتذكير يومي الساعة <b>${settings.notifications.dailyReminderTime}</b>. وتظبط كل ده من الإعدادات.`
+      : `Turn on notifications from the menu: your initials at the top → <b>🔔 Enable notifications</b> (your browser will ask). Then, while the site is open, I remind you <b>${settings.notifications.taskLeadMin}</b> min before tasks, about exams, and daily at <b>${settings.notifications.dailyReminderTime}</b>. Adjust it all in Settings.`,
     b: L => [{ label: L === 'ar' ? '🔔 فعّل الإشعارات' : '🔔 Turn on', run: click('notif-btn') }],
   },
   {
     id: 'account',
     k: 'اسمي:2, الاسم:2, اغير اسمي:3, باسورد:3, كلمه السر:3, نسيت:2, اخرج:2, خروج:2, تسجيل خروج:3, حساب:2, password:3, logout:3, log out:3, sign out:3, account:2, my name:3, rename:2, forgot:2',
     a: L => L === 'ar'
-      ? 'من صورتك فوق: تغير <b>اسمك ✏️</b> أو <b>تسجّل خروج</b>. ولو نسيت الباسورد، في صفحة الدخول دوس <b>نسيت كلمة السر؟</b> وهيجيلك إيميل.'
-      : 'From your avatar at the top you can <b>edit your name ✏️</b> or <b>log out</b>. Forgot your password? On the login page press <b>Forgot password?</b> and you\'ll get an email.',
+      ? 'من حروف اسمك فوق: تغير <b>اسمك ✏️</b> أو <b>تسجّل خروج</b>. ولو نسيت الباسورد، في صفحة الدخول دوس <b>نسيت كلمة السر؟</b> وهيجيلك إيميل.'
+      : 'From your initials at the top you can <b>edit your name ✏️</b> or <b>log out</b>. Forgot your password? On the login page press <b>Forgot password?</b> and you\'ll get an email.',
     b: L => [{ label: L === 'ar' ? '👤 افتح القايمة' : '👤 Open menu', run: click('user-avatar-btn') }],
   },
   {
@@ -247,10 +250,10 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
   },
   {
     id: 'install',
-    k: 'انزل:2, تنزيل:2, اسطب:3, تطبيق:2, ابليكيشن:2, الشاشه الرئيسيه:3, install:3, app:1, home screen:3, download:2',
+    k: 'انزل:3, انزله:3, انزل الموقع:5, تنزيل:3, نزل:2, اسطب:3, تطبيق:2, ابليكيشن:2, برنامج:2, الشاشه الرئيسيه:3, install:3, app:1, home screen:3, download:2',
     a: L => L === 'ar'
-      ? 'تقدر تنزّل الموقع كأنه تطبيق: على الموبايل افتح قايمة المتصفح (⋮ أو زرار المشاركة في الآيفون) ← <b>إضافة إلى الشاشة الرئيسية</b>. على الكمبيوتر هتلاقي أيقونة تثبيت في شريط العنوان.'
-      : 'You can install it like an app: on your phone open the browser menu (⋮, or Share on iPhone) → <b>Add to Home Screen</b>. On a computer, use the install icon in the address bar.',
+      ? 'تقدر تنزّل الموقع كأنه برنامج: على الكمبيوتر دوس على حروف اسمك فوق ← <b>💻 نزّل الموقع كبرنامج</b> (في Chrome أو Edge). على الموبايل افتح قايمة المتصفح (⋮ أو زرار المشاركة في الآيفون) ← <b>إضافة إلى الشاشة الرئيسية</b>.'
+      : 'You can install it like an app: on a computer tap your initials at the top → <b>💻 Install app</b> (in Chrome or Edge). On a phone open the browser menu (⋮, or Share on iPhone) → <b>Add to Home Screen</b>.',
   },
   {
     id: 'priority',

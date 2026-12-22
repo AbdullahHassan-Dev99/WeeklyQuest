@@ -3,11 +3,11 @@
 // streak with freezes, and the derived stats saved on the user profile.
 import { db } from './firebase-config.js';
 import {
-  doc, collection, addDoc, updateDoc, deleteDoc, onSnapshot, query, where, increment, serverTimestamp,
+  doc, collection, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where, increment, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { store, on, emit } from './store.js';
+import { store, on, emit, lsGet, lsSet, saved } from './store.js';
 import { settings, saveSettings } from './settings.js';
-import { t, locale } from './i18n.js';
+import { t, locale, getLang } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, startOfWeek, weekDays } from './dates.js';
 import { notify, beep } from './notify.js';
 
@@ -30,14 +30,15 @@ export function startStudyData(showToast) {
   unsubs.push(onSnapshot(collection(db, 'users', uid, 'exams'), snap => {
     store.exams = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
     emit('exams');
-  }, err => console.error('exams', err)));
+  }, err => console.error('exams', err.code || err)));
 
   // ~13 months of sessions is enough for the 52-week heatmap and streaks
   const cutoff = addDays(todayISO(), -400);
   unsubs.push(onSnapshot(query(collection(db, 'users', uid, 'sessions'), where('dateKey', '>=', cutoff)), snap => {
     store.sessions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    store.sessionsReady = true;
     emit('sessions');
-  }, err => console.error('sessions', err)));
+  }, err => console.error('sessions', err.code || err)));
 }
 
 export function stopStudyData() {
@@ -45,6 +46,8 @@ export function stopStudyData() {
   unsubs = [];
   store.exams = [];
   store.sessions = [];
+  store.sessionsReady = false;
+  lastSaved = '';
 }
 
 export function minutesOn(iso, subjectId) {
@@ -121,7 +124,8 @@ export function computeStreak() {
 
 let lastSaved = '';
 function saveDerived() {
-  if (!store.user || !store.profile) return;
+  // Wait for both lists: counting with half of the data would save a streak that is too short
+  if (!store.user || !store.profile || !store.tasksReady || !store.sessionsReady) return;
   const s = computeStreak();
   const payload = { streak: s.streak, bestStreak: Math.max(s.best, store.profile.bestStreak || 0), perfectDays: s.perfectDays };
   const key = JSON.stringify(payload);
@@ -137,23 +141,24 @@ function saveDerived() {
 //  FOCUS TIMER
 // ══════════════════════════════════════════════════════
 const TIMER_KEY = 'wq_timer';
+const LATE_MS = 3 * 60 * 1000;
 let timer = loadTimer();
 let tickHandle = null;
 
 function loadTimer() {
   try {
-    const s = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+    const s = JSON.parse(lsGet(TIMER_KEY) || 'null');
     if (s && s.mode) return s;
   } catch (e) {}
   return freshTimer();
 }
-function persist() { timer.v = (timer.v || 0) + 1; timer.uid = store.user?.uid || timer.uid || ''; localStorage.setItem(TIMER_KEY, JSON.stringify(timer)); }
+function persist() { timer.v = (timer.v || 0) + 1; timer.uid = store.user?.uid || timer.uid || ''; lsSet(TIMER_KEY, JSON.stringify(timer)); }
 
 // The timer lives in localStorage, shared by every open tab of the app.
 // Pick up changes another tab made so only one tab finishes a session.
 function syncFromStorage() {
   try {
-    const s = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+    const s = JSON.parse(lsGet(TIMER_KEY) || 'null');
     if (s && s.mode && (s.v || 0) > (timer.v || 0)) { timer = s; return true; }
   } catch (e) {}
   return false;
@@ -219,10 +224,10 @@ function elapsedFocusMinutes() {
 async function recordSession(minutes, kind, subjectId, taskId, startedAt, xp = 0) {
   if (!store.user || minutes < 1) return;
   const start = new Date(startedAt || Date.now());
-  await addDoc(collection(db, 'users', store.user.uid, 'sessions'), {
+  await saved(setDoc(doc(collection(db, 'users', store.user.uid, 'sessions')), {
     dateKey: toISODate(start), hour: start.getHours(), minutes, kind, xp,
     subjectId: subjectId || null, taskId: taskId || null, createdAt: serverTimestamp(),
-  });
+  }));
   if (taskId) updateDoc(doc(db, 'users', store.user.uid, 'tasks', taskId), { focusMinutes: increment(minutes) }).catch(() => {});
 }
 
@@ -231,18 +236,22 @@ async function finishMode(skipped = false) {
   // Another tab may already have finished this run
   if (!skipped && !(timer.status === 'running' && Date.now() >= timer.endsAt)) { renderTimer(); return; }
   const p = settings.pomodoro;
+  // It ended a while ago (app closed, laptop asleep): count it, but don't ring now or start the next timer
+  const late = !skipped && Date.now() - timer.endsAt > LATE_MS;
   if (timer.mode === 'focus') {
     const minutes = skipped ? elapsedFocusMinutes() : timer.durationMin;
     const { subjectId, taskId, startedAt } = timer;
     setStudyingNow(false);
     if (!skipped) {
       timer.cycle = (timer.cycle || 0) + 1;
-      if (p.sound) beep();
-      if (settings.notifications.pomodoro) notify(t('nFocusDone'), '', 'pomodoro');
+      if (p.sound && !late) beep();
+      if (settings.notifications.pomodoro && !late) notify(t('nFocusDone'), '', 'pomodoro');
     }
     const nextMode = !skipped && timer.cycle % p.longEvery === 0 ? 'long' : 'short';
     timer = { ...timer, mode: nextMode, status: 'idle', remainingMs: 0 };
     persist();
+    // The break starts right away; saving the session can take a moment
+    if (!skipped && !late && p.autoBreak) startTimer(); else renderTimer();
     try {
       const xp = skipped ? 0 : p.xpPerSession;
       await recordSession(minutes, 'focus', subjectId, taskId, startedAt, xp);
@@ -251,16 +260,15 @@ async function finishMode(skipped = false) {
         toast(t('focusDone', { xp: p.xpPerSession }), '🎯');
       }
     } catch (e) { toast(t('saveFailed', { msg: e.message }), '⚠️'); }
-    if (!skipped && p.autoBreak) startTimer();
   } else {
-    if (!skipped) {
+    if (!skipped && !late) {
       if (p.sound) beep();
       if (settings.notifications.pomodoro) notify(t('nBreakDone'), '', 'pomodoro');
       toast(t('breakDone'), '☕');
     }
     timer = { ...timer, mode: 'focus', status: 'idle', remainingMs: 0 };
     persist();
-    if (!skipped && p.autoFocus) startTimer();
+    if (!skipped && !late && p.autoFocus) startTimer();
   }
   renderTimer();
 }
@@ -325,6 +333,7 @@ export function startFocusForTask(task) {
   toast(t('focusStarted', { name: task.name }), '🎯');
 }
 
+let titled = false;
 function renderTimerTime() {
   const ms = remainingMs();
   const txt = fmt(ms);
@@ -337,8 +346,9 @@ function renderTimerTime() {
     pill.classList.toggle('paused', timer.status === 'paused');
     pill.textContent = `${timer.mode === 'focus' ? '🎯' : '☕'} ${txt}`;
   }
-  if (timer.status === 'running') document.title = `${txt} · WeeklyQuest`;
-  else document.title = 'WeeklyQuest';
+  // Touch the tab's title only for the timer's own needs (a reminder may be flashing in it)
+  if (timer.status === 'running') { document.title = `${txt} · WeeklyQuest`; titled = true; }
+  else if (titled) { document.title = 'WeeklyQuest'; titled = false; }
   renderTree(ms, total);
   renderMoney();
 }
@@ -528,6 +538,7 @@ function drawBreakFrame() {
   const stage = $('tree-stage');
   const svg = stage?.querySelector('.break-scene');
   if (!svg || timer.mode === 'focus') return;
+  if (stage.offsetParent === null) return;       // Study page not on screen: opening it draws the scene again
   const n = brkScene.n, spots = brkScene.spots;
   const e = timer.status === 'idle' ? null : Math.max(0, timer.durationMin * 60000 - remainingMs());
   const st = sceneState(e, n, spots);
@@ -615,7 +626,7 @@ function renderTree(msLeft, total) {
   if (!stage) return;
   const p = treeProgress(msLeft, total);
   const pct = Math.floor(p * 100);
-  const key = `${timer.mode}|${timer.status}|${pct}|${getLangKey()}`;
+  const key = `${timer.mode}|${timer.status}|${pct}|${getLang()}`;
   if (key === lastTreeKey) return;
   lastTreeKey = key;
   const isBreak = timer.mode !== 'focus';
@@ -640,7 +651,6 @@ function renderTree(msLeft, total) {
     : timer.status === 'idle' ? t('treeSeed')
     : pct >= 100 ? t('treeDone') : t('treeGrowing', { pct });
 }
-const getLangKey = () => document.documentElement.lang;
 
 function liveFocusMinutes() {
   return timer.mode === 'focus' && timer.status !== 'idle' ? elapsedFocusMinutes() : 0;
@@ -671,8 +681,9 @@ function fillTimerSelects() {
   const taskSel = $('timer-task');
   if (!taskSel) return;
   const today = todayISO();
-  // Study tasks first, then the rest of today's tasks
-  const tasks = store.tasks.filter(tk => toISODate(tk.dateKey) === today && (!tk.done || tk.id === timer.taskId))
+  // Study tasks first, then the rest of today's tasks. The task the timer is on
+  // is always listed, even if it belongs to another day.
+  const tasks = store.tasks.filter(tk => tk.id === timer.taskId || (toISODate(tk.dateKey) === today && !tk.done))
     .sort((a, b) => (b.study ? 1 : 0) - (a.study ? 1 : 0));
   taskSel.innerHTML = `<option value="">${t('noTask')}</option>` + tasks.map(tk => `<option value="${tk.id}">${esc(tk.name)}</option>`).join('');
   taskSel.value = tasks.some(tk => tk.id === timer.taskId) ? timer.taskId : '';
@@ -680,7 +691,7 @@ function fillTimerSelects() {
 
 // ── Focus length picker: 25 / 45 / 60 minutes or your own ──
 const FOCUS_PRESETS = [25, 45, 60];
-let customOpen = false;
+let customOpen = false, lengthsKey = '';
 function renderFocusLengths() {
   const box = $('focus-lengths');
   if (!box) return;
@@ -689,6 +700,10 @@ function renderFocusLengths() {
   if (!show) return;
   const cur = Number(settings.pomodoro.focus) || 25;
   const locked = timer.status !== 'idle';
+  // Drawn only when something changed, so a number being typed isn't wiped by a refresh
+  const key = `${cur}|${locked}|${customOpen}|${getLang()}`;
+  if (key === lengthsKey && box.childElementCount) return;
+  lengthsKey = key;
   const isCustom = !FOCUS_PRESETS.includes(cur);
   box.innerHTML = FOCUS_PRESETS.map(m =>
     `<button class="focus-len ${m === cur ? 'active' : ''}" data-min="${m}" ${locked ? 'disabled' : ''}>${m} ${esc(t('minShort'))}</button>`).join('')
@@ -707,7 +722,7 @@ function renderFocusLengths() {
     setFocusLength(n);
   };
   $('focus-custom-ok')?.addEventListener('click', ok);
-  $('focus-custom-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+  $('focus-custom-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
 }
 
 async function setFocusLength(min) {
@@ -725,6 +740,7 @@ function renderTimer() {
   document.querySelectorAll('.timer-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === timer.mode));
   $('timer-card').dataset.mode = timer.mode;
   $('timer-start').textContent = timer.status === 'running' ? t('pause') : timer.status === 'paused' ? t('resume') : t('start');
+  fillTimerSelects();
   const locked = timer.status !== 'idle';
   $('timer-task').disabled = locked;
   document.querySelectorAll('.timer-mode').forEach(b => { b.disabled = locked; });
@@ -783,7 +799,7 @@ function setupTimerUI() {
 // ══════════════════════════════════════════════════════
 function renderStreakCard() {
   const s = computeStreak();
-  if ($('streak-num')) $('streak-num').textContent = s.streak;
+  if ($('streak-num')) $('streak-num').innerHTML = t(s.streak === 1 ? 'streakOne' : 'streakDays', { n: s.streak }).replace(/\d+/, '<strong>$&</strong>');
   if ($('header-streak')) $('header-streak').textContent = `🔥 ${s.streak}`;
   if ($('streak-chip')) {
     const { minTasks, minMinutes } = settings.streak;
@@ -921,7 +937,7 @@ function renderSubjectProgress() {
 //  (studyOrigin:true). Shown day by day or for the whole week.
 // ══════════════════════════════════════════════════════
 const RANGE_KEY = 'wq_study_range';
-let studyRange = localStorage.getItem(RANGE_KEY) === 'week' ? 'week' : 'day';
+let studyRange = lsGet(RANGE_KEY) === 'week' ? 'week' : 'day';
 
 const rangeDays = () => studyRange === 'week' ? weekDays(0) : [todayISO()];
 const fmtDay = (iso, opts) => parseISODate(iso).toLocaleDateString(locale(), opts);
@@ -931,10 +947,10 @@ function studyTaskRow(tk, showDay) {
   row.className = `study-task ${tk.done ? 'done' : ''}`;
   const running = timer.taskId === tk.id && timer.status !== 'idle' && timer.mode === 'focus';
   row.innerHTML = `
-    <button class="table-check ${tk.done ? 'checked' : ''}" title="${esc(t('complete'))}" aria-label="${esc(t('complete'))}"></button>
+    <button class="table-check ${tk.done ? 'checked' : ''}" title="${esc(t(tk.done ? 'markPending' : 'complete'))}" aria-label="${esc(t(tk.done ? 'markPending' : 'complete'))}"></button>
     <div class="study-task-body">
-      <span class="study-task-name">${esc(tk.name)}</span>
-      ${tk.focusMinutes ? `<span class="study-task-meta">🎯 ${Number(tk.focusMinutes)} min</span>` : ''}
+      <span class="study-task-name" dir="auto">${esc(tk.name)}</span>
+      ${tk.focusMinutes ? `<span class="study-task-meta">🎯 ${esc(t('studyMinShort', { min: Number(tk.focusMinutes) || 0 }))}</span>` : ''}
     </div>
     <div class="study-task-actions">
       ${!tk.done && toISODate(tk.dateKey) === todayISO() ? `<button class="icon-btn focus-btn ${running ? 'on' : ''}" title="${esc(t('focusOn'))}" aria-label="${esc(t('focusOn'))}">▶</button>` : ''}
@@ -999,7 +1015,7 @@ function renderPickList() {
   tasks.forEach(tk => {
     const b = document.createElement('button');
     b.className = `study-pick-item ${tk.done ? 'done' : ''}`;
-    b.innerHTML = `<span class="study-pick-plus">+</span><span class="study-pick-name">${esc(tk.name)}</span>
+    b.innerHTML = `<span class="study-pick-plus">+</span><span class="study-pick-name" dir="auto">${esc(tk.name)}</span>
       <span class="study-pick-meta">${studyRange === 'week' ? esc(fmtDay(toISODate(tk.dateKey), { weekday: 'short' })) + ' ' : ''}${tk.startTime ? esc(tk.startTime) : ''}</span>`;
     b.addEventListener('click', async () => {
       b.disabled = true;
@@ -1016,7 +1032,7 @@ function renderPickList() {
 function setupStudyTasksUI() {
   document.querySelectorAll('#study-range .seg-btn').forEach(b => b.addEventListener('click', () => {
     studyRange = b.dataset.range;
-    localStorage.setItem(RANGE_KEY, studyRange);
+    lsSet(RANGE_KEY, studyRange);
     renderStudyTasks();
   }));
   $('study-add-btn').addEventListener('click', e => {
@@ -1061,14 +1077,13 @@ function setupStudyTasksUI() {
     finally { btn.disabled = false; }
   };
   $('save-study-new').addEventListener('click', save);
-  $('study-new-name').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+  $('study-new-name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); } });
 }
 
 // ══════════════════════════════════════════════════════
 //  PUBLIC
 // ══════════════════════════════════════════════════════
 export function renderStudyTab() {
-  fillTimerSelects();
   renderTimer();
   renderStreakCard();
   renderExams();
@@ -1089,7 +1104,7 @@ export function initStudyUI() {
     on('exams', renderExams);
     on('categories', renderStudyTab);
     on('settings', renderStudyTab);
-    on('lang', renderStudyTab);
+    on('day', refresh);
   }
   // The timer on this device may belong to someone who signed out
   syncFromStorage();

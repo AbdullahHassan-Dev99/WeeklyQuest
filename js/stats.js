@@ -31,6 +31,18 @@ function bindTips(svg) {
   });
 }
 
+// The tip is HTML kept in an attribute, so the text inside it is escaped twice
+const tipAttr = (title, value) => `data-tip="${esc(`<b>${esc(title)}</b><br>${esc(value)}`)}"`;
+
+/** Width in px of a label on a chart, to keep labels from running into each other. */
+let meter;
+function labelWidth(text, box) {
+  meter ||= document.createElement('canvas').getContext('2d');
+  meter.font = `11px ${getComputedStyle(box).fontFamily}`;
+  return meter.measureText(text).width;
+}
+const widest = (texts, box) => Math.max(0, ...texts.map(x => labelWidth(x, box)));
+
 const fmtHour = h => new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: 'numeric' });
 const fmtMin = m => m >= 60 ? t('hoursMin', { h: Math.floor(m / 60), m: m % 60 }) : `${m} ${t('minutes')}`;
 
@@ -44,9 +56,12 @@ function niceMax(v) {
 // ─── 1. Minutes per day (vertical bars) ───
 function renderDaily(days) {
   const box = $('chart-daily');
-  const W = Math.max(280, box.clientWidth), H = 220, padL = 40, padB = 28, padT = 12;
   const names = dayNamesShort();
-  const data = days.map(d => ({ d, min: minutesInDays([d]) }));
+  const data = days.map(d => ({ d, min: minutesInDays([d]), name: names[parseISODate(d).getDay()], num: parseISODate(d).getDate() }));
+  const W = Math.max(240, box.clientWidth), padL = 40, padT = 12;
+  // Narrow screens: day name and number on two lines, so neighbours don't touch
+  const twoLines = widest(data.map(x => `${x.name} ${x.num}`), box) + 6 > (W - padL - 8) / 7;
+  const padB = twoLines ? 38 : 28, H = 192 + padB;
   const max = niceMax(Math.max(...data.map(x => x.min), 1));
   const plotW = W - padL - 8, plotH = H - padB - padT;
   const slot = plotW / 7, bw = Math.min(36, slot * 0.6);
@@ -61,11 +76,12 @@ function renderDaily(days) {
   data.forEach((x, i) => {
     const cx = padL + slot * i + slot / 2;
     const h = Math.max(0, plotH - (y(x.min) - padT));
-    const dow = parseISODate(x.d).getDay();
-    const label = `${names[dow]} ${parseISODate(x.d).getDate()}`;
+    const label = `${x.name} ${x.num}`, cls = `axis ${x.d === today ? 'axis-strong' : ''}`;
     if (h > 0) svg += `<path d="${roundedTop(cx - bw / 2, y(x.min), bw, h, 4)}" class="bar ${x.d === today ? 'bar-today' : ''}"/>`;
-    svg += `<rect x="${cx - slot / 2}" y="${padT}" width="${slot}" height="${plotH}" fill="transparent" data-tip="<b>${esc(label)}</b><br>${fmtMin(x.min)}"/>`;
-    svg += `<text x="${cx}" y="${H - 8}" class="axis ${x.d === today ? 'axis-strong' : ''}" text-anchor="middle">${esc(label)}</text>`;
+    svg += `<rect x="${cx - slot / 2}" y="${padT}" width="${slot}" height="${plotH}" fill="transparent" ${tipAttr(label, fmtMin(x.min))}/>`;
+    svg += twoLines
+      ? `<text x="${cx}" y="${H - 22}" class="${cls}" text-anchor="middle">${esc(x.name)}</text><text x="${cx}" y="${H - 7}" class="${cls}" text-anchor="middle">${x.num}</text>`
+      : `<text x="${cx}" y="${H - 8}" class="${cls}" text-anchor="middle">${esc(label)}</text>`;
   });
   svg += '</svg>';
   box.innerHTML = svg;
@@ -89,8 +105,8 @@ function renderSubjects(days) {
   if (!shown.length) { box.innerHTML = `<p class="chart-empty">${t('noData')}</p>`; return; }
   const max = Math.max(...shown.map(r => r.min));
   box.innerHTML = shown.map(r => `
-    <div class="hbar-row" data-tip="<b>${esc(r.name)}</b><br>${fmtMin(r.min)}">
-      <span class="hbar-label"><span class="cat-dot" style="background:${r.color}"></span>${esc(r.name)}</span>
+    <div class="hbar-row" ${tipAttr(r.name, fmtMin(r.min))}>
+      <span class="hbar-label"><span class="cat-dot" style="background:${r.color}"></span><span class="hbar-name" dir="auto">${esc(r.name)}</span></span>
       <span class="hbar-track"><span class="hbar-fill" style="width:${(r.min / max) * 100}%;background:${r.color}"></span></span>
       <span class="hbar-val">${fmtMin(r.min)}</span>
     </div>`).join('');
@@ -106,9 +122,12 @@ function renderHours() {
   const total = byHour.reduce((a, b) => a + b, 0);
   if (!total) { box.innerHTML = `<p class="chart-empty">${t('noData')}</p>`; $('best-hour-text').textContent = ''; return null; }
   const peak = byHour.indexOf(Math.max(...byHour));
-  const W = Math.max(280, box.clientWidth), H = 170, padL = 36, padB = 24, padT = 10;
+  const W = Math.max(240, box.clientWidth), H = 170, padL = 36, padB = 24, padT = 10;
   const max = niceMax(Math.max(...byHour));
   const plotW = W - padL - 8, plotH = H - padB - padT, slot = plotW / 24, bw = Math.max(3, slot - 2);
+  // Name every 3rd hour, or fewer when the labels would run into each other
+  const need = widest(Array.from({ length: 8 }, (_, i) => fmtHour(i * 3)), box) + 8;
+  const every = [3, 4, 6, 8, 12].find(n => n * slot >= need) || 12;
   const y = v => padT + plotH - (v / max) * plotH;
   let svg = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(t('chartHours'))}">`;
   [0, max].forEach(v => {
@@ -119,8 +138,8 @@ function renderHours() {
     const x = padL + slot * h + (slot - bw) / 2;
     const bh = plotH - (y(m) - padT);
     if (bh > 0) svg += `<path d="${roundedTop(x, y(m), bw, bh, Math.min(4, bw / 2))}" class="bar ${h === peak ? 'bar-today' : 'bar-muted'}"/>`;
-    svg += `<rect x="${padL + slot * h}" y="${padT}" width="${slot}" height="${plotH}" fill="transparent" data-tip="<b>${esc(fmtHour(h))}</b><br>${fmtMin(m)}"/>`;
-    if (h % 3 === 0) svg += `<text x="${padL + slot * h + slot / 2}" y="${H - 6}" class="axis" text-anchor="middle">${esc(fmtHour(h))}</text>`;
+    svg += `<rect x="${padL + slot * h}" y="${padT}" width="${slot}" height="${plotH}" fill="transparent" ${tipAttr(fmtHour(h), fmtMin(m))}/>`;
+    if (h % every === 0) svg += `<text x="${padL + slot * h + slot / 2}" y="${H - 6}" class="axis" text-anchor="middle">${esc(fmtHour(h))}</text>`;
   });
   svg += '</svg>';
   box.innerHTML = svg;
@@ -140,33 +159,42 @@ function renderHeatmap() {
   store.sessions.forEach(s => { byDay[s.dateKey] = (byDay[s.dateKey] || 0) + (Number(s.minutes) || 0); });
   const goal = Math.max(30, settings.pomodoro.dailyGoalHours * 60);
   const level = m => m <= 0 ? 0 : m < goal * 0.25 ? 1 : m < goal * 0.5 ? 2 : m < goal ? 3 : 4;
-  const cell = Math.max(9, Math.min(20, Math.floor((box.clientWidth - 30) / weeks) - 2)), gap = 2;
   const names = dayNamesShort();
-  const W = 30 + weeks * (cell + gap), H = 18 + 7 * (cell + gap);
+  const left = Math.ceil(widest(names, box)) + 8;                 // room for the day names
+  const gap = 2, cell = Math.max(9, Math.min(20, Math.floor((box.clientWidth - left) / weeks) - gap));
+  const W = left + weeks * (cell + gap), H = 18 + 7 * (cell + gap);
   let svg = `<svg width="${W}" height="${H}" role="img" aria-label="${esc($('heatmap-title').textContent)}">`;
   for (let r = 0; r < 7; r += 2) {
     const dow = (settings.weekStart + r) % 7;
-    svg += `<text x="0" y="${18 + r * (cell + gap) + cell - 2}" class="axis">${esc(names[dow])}</text>`;
+    svg += `<text x="${left - 8}" y="${18 + r * (cell + gap) + cell - 2}" class="axis" text-anchor="end">${esc(names[dow])}</text>`;
   }
-  let lastMonth = -1;
+  // Month names above the column they start in. A month with no room for its name
+  // (one that is only a week or two wide) goes without, instead of overlapping the next.
+  const months = [];
+  for (let w = 0; w < weeks; w++) {
+    const start = parseISODate(addDays(first, w * 7));
+    if (!months.length || months[months.length - 1].m !== start.getMonth()) {
+      months.push({ m: start.getMonth(), x: left + w * (cell + gap), name: start.toLocaleDateString(locale(), { month: 'short' }) });
+    }
+  }
+  months.forEach((mo, i) => {
+    const end = months[i + 1]?.x ?? W;
+    if (mo.x + labelWidth(mo.name, box) + 4 <= end) svg += `<text x="${mo.x}" y="10" class="axis">${esc(mo.name)}</text>`;
+  });
   for (let w = 0; w < weeks; w++) {
     const colStart = addDays(first, w * 7);
-    const m = parseISODate(colStart).getMonth();
-    if (m !== lastMonth) {
-      lastMonth = m;
-      if (w < weeks - 2) svg += `<text x="${30 + w * (cell + gap)}" y="10" class="axis">${esc(parseISODate(colStart).toLocaleDateString(locale(), { month: 'short' }))}</text>`;
-    }
     for (let r = 0; r < 7; r++) {
       const d = addDays(colStart, r);
       if (d > today) continue;
       const min = byDay[d] || 0;
       const label = parseISODate(d).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
-      svg += `<rect x="${30 + w * (cell + gap)}" y="${18 + r * (cell + gap)}" width="${cell}" height="${cell}" rx="2" class="heat heat-${level(min)}" data-tip="<b>${esc(label)}</b><br>${fmtMin(min)}"/>`;
+      svg += `<rect x="${left + w * (cell + gap)}" y="${18 + r * (cell + gap)}" width="${cell}" height="${cell}" class="heat heat-${level(min)}" ${tipAttr(label, fmtMin(min))}/>`;
     }
   }
   svg += '</svg>';
   box.innerHTML = svg;
   bindTips(box.querySelector('svg'));
+  box.scrollLeft = box.scrollWidth;       // on a phone it scrolls sideways: start at today, not half a year ago
 }
 
 export function renderStatsTab() {
@@ -187,6 +215,14 @@ export function renderStatsTab() {
   $('st-avg').textContent = fmtMin(Math.round(totalMin / daysSoFar));
   $('st-sessions').textContent = sessions;
   $('st-best').textContent = peak === null ? '—' : fmtHour(peak);
+  $('stats-next').disabled = weekOffset >= 0;       // nothing to show after this week
+}
+
+/** Signed out: back to this week, no charts of the last person left in the page. */
+export function resetStats() {
+  weekOffset = 0;
+  ['chart-daily', 'daily-table', 'chart-subjects', 'chart-hours', 'chart-heatmap', 'best-hour-text'].forEach(id => { $(id).innerHTML = ''; });
+  hideTip();
 }
 
 let ready = false;
@@ -195,7 +231,7 @@ export function initStats() {
   ready = true;
   $('stats-prev').addEventListener('click', () => { weekOffset--; renderStatsTab(); });
   $('stats-next').addEventListener('click', () => { if (weekOffset < 0) { weekOffset++; renderStatsTab(); } });
-  ['sessions', 'categories', 'settings', 'lang'].forEach(evt => on(evt, renderStatsTab));
+  ['sessions', 'categories', 'settings', 'day'].forEach(evt => on(evt, renderStatsTab));
   let rt;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderStatsTab, 150); });
   document.addEventListener('scroll', hideTip, { passive: true });

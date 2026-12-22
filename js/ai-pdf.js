@@ -33,6 +33,36 @@ async function libs() {
 const BOX = { formula: 'formula', rule: 'formula', note: 'formula', warn: 'warn', trap: 'warn', question: 'question', answer: 'answer', example: 'answer' };
 const escH = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// The text comes from the AI (and may repeat a file it read), so HTML in it is shown as
+// text and never run. Only plain formatting tags without attributes are let through.
+const PLAIN_TAG = /&lt;(\/?(?:br|b|i|u|strong|em|sub|sup|mark|small)\s*\/?)&gt;/gi;
+let marked = null;
+function parser() {
+  return marked ||= new window.marked.Marked({
+    gfm: true, breaks: true,
+    renderer: {
+      html: raw => escH(raw).replace(PLAIN_TAG, '<$1>'),
+      link: (href, title, text) => (/^https?:\/\//i.test(href || '') ? `<a href="${escH(href)}">${text}</a>` : text),
+      image: (href, title, text) => escH(text || ''),
+    },
+  });
+}
+
+/** Show the LaTeX inside `.ai-math` spans of a chat message as real math. */
+export async function renderMath(root) {
+  const spots = [...root.querySelectorAll('.ai-math:not([data-tex])')];
+  if (!spots.length) return;
+  css('katex/katex.min.css');
+  await script('katex/katex.min.js');
+  spots.forEach(el => {
+    const tex = el.textContent;
+    try {
+      el.innerHTML = window.katex.renderToString(tex, { displayMode: el.classList.contains('ai-math-big'), throwOnError: false, strict: 'ignore', output: 'html' });
+      el.dataset.tex = tex;
+    } catch (e) { /* leave the LaTeX as it is */ }
+  });
+}
+
 /** markdown + math → HTML */
 function render(src) {
   const math = [];
@@ -48,7 +78,7 @@ function render(src) {
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => keep(t, true))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => keep(t, false))
     .replace(/(^|[^\\$])\$([^\s$](?:[^$\n]*?[^\s\\$])?)\$/g, (_, pre, t) => pre + keep(t, false));
-  const md = s => window.marked.parse(prep(s), { gfm: true, breaks: true });
+  const md = s => parser().parse(prep(s));
 
   const out = [];
   let buf = [], box = null;

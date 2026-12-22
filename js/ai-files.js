@@ -29,6 +29,18 @@ function canvasToJpeg(canvas) {
   return { media_type: 'image/jpeg', data: url.slice(url.indexOf(',') + 1), url };
 }
 
+/** A small copy of a picture for the chat bubble (the full one would fill the browser's storage). */
+export async function smallPicture(url, side = 320) {
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.6);
+  } catch (e) { return ''; }
+}
+
 async function imageBlock(file) {
   const src = await blobToDataUrl(file);
   const img = await new Promise((res, rej) => {

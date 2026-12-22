@@ -13,7 +13,8 @@ import { sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12
 import {
   doc, collection, getDoc, getDocs, setDoc, onSnapshot, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { store } from './store.js';
+import { store, on } from './store.js';
+import { calcLevel } from './settings.js';
 import { t, locale } from './i18n.js';
 
 // Keep in sync with isSiteOwner() in firestore.rules
@@ -55,6 +56,19 @@ export function stopRoleWatch() { if (roleUnsub) { roleUnsub(); roleUnsub = null
 // ══════════════════════════════════════════════════════
 //  ADMIN PAGE (owner only)
 // ══════════════════════════════════════════════════════
+const panelOpen = () => $('tab-admin-panel').classList.contains('active');
+
+/** Signed out: the list of users must not stay in the page for the next person. */
+export function stopAdmin() {
+  users = []; loaded = false; loadId++;
+  $('admin-tbody').innerHTML = '';
+  $('admin-count').textContent = '';
+  $('admin-search').value = '';
+  $('admin-error').classList.add('hidden');
+  $('admin-btn').classList.add('hidden');
+  $('topbar-brand-btn').classList.remove('is-admin');
+}
+
 export function openAdmin() {
   if (!isSiteOwner(store.user)) return;
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -64,11 +78,15 @@ export function openAdmin() {
   loadUsers();
 }
 
+let loadId = 0;
 async function loadUsers() {
+  const id = ++loadId;
   $('admin-error').classList.add('hidden');
+  $('admin-empty').classList.add('hidden');
   $('admin-loading').classList.remove('hidden');
   try {
     const [uSnap, rSnap] = await Promise.all([getDocs(collection(db, 'users')), getDocs(collection(db, 'roles'))]);
+    if (id !== loadId) return;        // signed out or refreshed again meanwhile
     const roles = {};
     rSnap.docs.forEach(d => { roles[d.id] = d.data(); });
     users = uSnap.docs.map(d => {
@@ -76,7 +94,7 @@ async function loadUsers() {
       return {
         uid: d.id, displayName: p.displayName || '', email: p.email || '',
         createdAt: p.createdAt?.toDate ? p.createdAt.toDate() : null,
-        totalXP: p.totalXP || 0, level: p.level || 1,
+        totalXP: p.totalXP || 0, level: calcLevel(p.totalXP || 0).level,
         role: isSiteOwner({ email: p.email }) || (d.id === store.user?.uid && isSiteOwner(store.user)) ? 'owner' : (r.role || 'member'),
         banned: r.banned === true,
       };
@@ -84,11 +102,12 @@ async function loadUsers() {
     loaded = true;
     render();
   } catch (e) {
+    if (id !== loadId) return;
     console.error('admin', e);
     $('admin-error').textContent = e.code === 'permission-denied' ? t('adminNoAccess') : t('saveFailed', { msg: e.message });
     $('admin-error').classList.remove('hidden');
   } finally {
-    $('admin-loading').classList.add('hidden');
+    if (id === loadId || !store.user) $('admin-loading').classList.add('hidden');
   }
 }
 
@@ -106,14 +125,14 @@ function render() {
     const owner = u.role === 'owner';
     const joined = u.createdAt ? u.createdAt.toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
     tr.innerHTML = `
-      <td><div class="adm-user"><span class="adm-name">${esc(u.displayName || '—')}</span>${u.uid === store.user?.uid ? `<span class="adm-you">${esc(t('you'))}</span>` : ''}</div></td>
+      <td class="adm-who"><div class="adm-user"><span class="adm-name" dir="auto">${esc(u.displayName || '—')}</span>${u.uid === store.user?.uid ? `<span class="adm-you">${esc(t('you'))}</span>` : ''}</div></td>
       <td class="adm-email" dir="ltr">${esc(u.email || '—')}</td>
       <td class="adm-pass" title="${esc(t('adminPassHint'))}">••••••••</td>
-      <td>${esc(joined)}</td>
-      <td dir="ltr">Lv ${u.level} · ${u.totalXP} XP</td>
-      <td>${owner ? `<span class="adm-role owner">${esc(t('roleOwner'))}</span>`
+      <td class="adm-joined" data-label="${esc(t('adminJoined'))}">${esc(joined)}</td>
+      <td class="adm-xp" data-label="${esc(t('adminProgress'))}"><bdi dir="ltr">Lv ${u.level} · ${u.totalXP} XP</bdi></td>
+      <td class="adm-role-cell">${owner ? `<span class="adm-role owner">${esc(t('roleOwner'))}</span>`
         : `<select class="select-field adm-role-sel" aria-label="${esc(t('adminRole'))}">${ROLES.map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${esc(t('role_' + r))}</option>`).join('')}</select>`}</td>
-      <td>${u.banned ? `<span class="adm-status banned">${esc(t('adminBanned'))}</span>` : `<span class="adm-status ok">${esc(t('adminActive'))}</span>`}</td>
+      <td class="adm-status-cell">${u.banned ? `<span class="adm-status banned">${esc(t('adminBanned'))}</span>` : `<span class="adm-status ok">${esc(t('adminActive'))}</span>`}</td>
       <td class="adm-actions">${owner ? '' : `
         <button class="btn btn-outline btn-sm adm-reset" title="${esc(t('adminResetHint'))}">${esc(t('adminReset'))}</button>
         ${u.banned
@@ -169,10 +188,12 @@ export function initAdmin(showToast) {
   const owner = isSiteOwner(store.user);
   brand.classList.toggle('is-admin', owner);
   brand.title = owner ? t('adminOpen') : '';
+  $('admin-btn').classList.toggle('hidden', !owner);      // on phones the name is hidden, so the menu has it too
   if (wired) return;
   wired = true;
   brand.addEventListener('click', () => { if (isSiteOwner(store.user)) openAdmin(); });
   $('admin-search').addEventListener('input', render);
   $('admin-refresh').addEventListener('click', loadUsers);
+  on('settings', () => { brand.title = isSiteOwner(store.user) ? t('adminOpen') : ''; if (panelOpen() && loaded) render(); });   // language changed
   $('admin-back').addEventListener('click', () => document.querySelector('.tab-btn[data-tab="schedule"]')?.click());
 }

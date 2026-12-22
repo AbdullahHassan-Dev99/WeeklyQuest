@@ -83,31 +83,44 @@ export async function loadFile(uid, att) {
   return new Blob(parts.map(p => fromBase64(p.data().d)), { type: type || att.type || 'application/octet-stream' });
 }
 
+/** Files the browser can show safely in a tab. Web pages and SVG can carry code that
+ *  would run as if it were part of this site, so they download instead. */
+export const canView = type => /^(application\/pdf|video\/|audio\/|text\/plain|image\/(?!svg))/i.test(type || '');
+
+/** Show a file in `win` (a tab opened during the click), or download it. */
+export function showBlob(blob, att, win) {
+  // Without a charset the browser guesses, and Arabic text files come out as symbols
+  const file = /^text\/plain$/i.test(blob.type) ? new Blob([blob], { type: 'text/plain;charset=utf-8' }) : blob;
+  const url = URL.createObjectURL(file);
+  if (win) win.location.href = url;
+  else {
+    const a = document.createElement('a');
+    a.href = url; a.download = att.name || 'file'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+}
+
 /** Open an attachment: links in a new tab; files are rebuilt and shown
  *  (PDF, video, images, audio open in the browser; other files download). */
 export async function openAttachment(uid, att) {
-  if (att.kind === 'link') { window.open(att.url, '_blank', 'noopener'); return; }
-  // Open the tab now, while we still have the click, so pop-up blockers allow it
-  const viewable = /^(application\/pdf|video\/|image\/|audio\/|text\/plain)/.test(att.type || '');
-  const win = viewable ? window.open('', '_blank') : null;
-  try {
-    const blob = await loadFile(uid, att);
-    const url = URL.createObjectURL(blob);
-    if (win) win.location.href = url;
-    else {
-      const a = document.createElement('a');
-      a.href = url; a.download = att.name || 'file'; document.body.appendChild(a); a.click(); a.remove();
-    }
-    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
-  } catch (err) {
-    win?.close();
-    throw err;
+  if (att.kind === 'link') {
+    const url = cleanUrl(att.url);        // never run a javascript: link
+    if (url) window.open(url, '_blank', 'noopener');
+    return;
   }
+  // Open the tab now, while we still have the click, so pop-up blockers allow it
+  const win = canView(att.type) ? window.open('', '_blank') : null;
+  try { showBlob(await loadFile(uid, att), att, win); }
+  catch (err) { win?.close(); throw err; }
 }
 
 export async function deleteFile(uid, id) {
-  const snap = await getDocs(collection(db, 'users', uid, 'files', id, 'chunks'));
-  await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
+  const meta = await getDoc(doc(db, 'users', uid, 'files', id));
+  const n = meta.exists() ? Number(meta.data().chunks) || 0 : 0;
+  // The info doc says how many pieces there are. A half-finished upload has none, so list its pieces.
+  const pieces = n ? Array.from({ length: n }, (_, i) => doc(db, 'users', uid, 'files', id, 'chunks', String(i)))
+    : (await getDocs(collection(db, 'users', uid, 'files', id, 'chunks'))).docs.map(d => d.ref);
+  await Promise.all(pieces.map(ref => deleteDoc(ref)));
   await deleteDoc(doc(db, 'users', uid, 'files', id));
 }
 

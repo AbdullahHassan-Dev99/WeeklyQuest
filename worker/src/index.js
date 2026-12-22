@@ -12,7 +12,8 @@ const MAX_BODY_CHARS = 12_000_000;      // room for a few pictures (base64)
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_IMAGE_CHARS = 4_000_000;
 const MAX_MESSAGES = 160;
-const PER_MINUTE = 12;                    // requests per user per minute (per worker instance)
+const PER_MINUTE = 12;                    // messages per user per minute (per worker instance)
+const TOOLS_PER_MINUTE = 60;              // follow-up calls that only carry tool results back; one message can need several
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TOOL_NAMES = new Set(TOOLS.map(t => t.name));
 // The system prompt is one cached block shared by every chat; the rest of
@@ -42,7 +43,6 @@ export default {
 
       const user = await verifyFirebaseToken(bearer(request), env);
       checkAllowed(user, env);
-      rateLimit(user.sub);
       const provider = providerOf(env);
       if (provider === 'gemini' && !env.GEMINI_API_KEY) throw new HttpError(500, 'config', 'GEMINI_API_KEY is not set on the worker.');
       if (provider === 'claude' && !env.ANTHROPIC_API_KEY) throw new HttpError(500, 'config', 'ANTHROPIC_API_KEY is not set on the worker.');
@@ -52,6 +52,9 @@ export default {
       let body;
       try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'bad_request', 'Body must be JSON.'); }
       const messages = checkMessages(body?.messages);
+      // Adding five tasks and starting the timer is one message from the user, not six
+      const followUp = messages.at(-1).content.some(b => b.type === 'tool_result');
+      rateLimit(`${user.sub}${followUp ? ' tools' : ''}`, followUp ? TOOLS_PER_MINUTE : PER_MINUTE);
 
       // ── Free provider: Google Gemini ──
       if (provider === 'gemini') {
@@ -62,7 +65,7 @@ export default {
         });
       }
       // Claude: drop the Gemini-only field if a chat switched provider
-      for (const m of messages) if (m.role === 'assistant') m.content = m.content.map(b => (b.type === 'tool_use' && b._sig ? (({ _sig, ...rest }) => rest)(b) : b));
+      for (const m of messages) if (m.role === 'assistant') m.content = m.content.map(b => (b.type === 'tool_use' ? (({ _sig, _cut, ...rest }) => rest)(b) : b));
 
       const client = new Anthropic({
         apiKey: env.ANTHROPIC_API_KEY,
@@ -157,12 +160,14 @@ function checkAllowed(user, env) {
 }
 
 const recent = new Map();
-function rateLimit(uid) {
+function rateLimit(who, max) {
   const now = Date.now();
-  const list = (recent.get(uid) || []).filter(t => now - t < 60_000);
-  if (list.length >= PER_MINUTE) throw new HttpError(429, 'rate', 'Too many messages. Wait a minute.');
+  // Forget people who left, so the list doesn't grow for as long as the worker lives
+  if (recent.size > 500) for (const [k, l] of recent) if (now - l.at(-1) > 60_000) recent.delete(k);
+  const list = (recent.get(who) || []).filter(t => now - t < 60_000);
+  if (list.length >= max) throw new HttpError(429, 'rate', 'Too many messages. Wait a minute.');
   list.push(now);
-  recent.set(uid, list);
+  recent.set(who, list);
 }
 
 // ── Firebase ID token check (RS256, Google's published keys) ──
@@ -225,7 +230,7 @@ function checkMessages(messages) {
       return { role: 'user', content: m.content.map((b, j) => {
         const at = `messages.${i}.content.${j}`;
         if (b?.type === 'text') {
-          if (!isStr(b.text, 60_000) || !b.text) fail(`${at}: bad text.`);
+          if (!isStr(b.text, 120_000) || !b.text) fail(`${at}: bad text.`);
           return { type: 'text', text: b.text };
         }
         if (b?.type === 'image') {
@@ -247,7 +252,7 @@ function checkMessages(messages) {
       const at = `messages.${i}.content.${j}`;
       if (!['text', 'thinking', 'redacted_thinking', 'tool_use', 'fallback'].includes(b?.type)) fail(`${at}: unexpected block type.`);
       if (b.type === 'tool_use' && !TOOL_NAMES.has(b.name)) fail(`${at}: unknown tool.`);
-      if (b.type === 'text' && !isStr(b.text, 40_000)) fail(`${at}: bad text.`);
+      if (b.type === 'text' && !isStr(b.text, 200_000)) fail(`${at}: bad text.`);     // a long explanation must not block the rest of the chat
     }
     return { role: 'assistant', content: m.content };
   });

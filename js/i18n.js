@@ -6,7 +6,7 @@
 const DICT = {
   en: {
     // Brand / auth
-    tagline: 'Track. Level Up. Conquer.', showPassword: 'Show password', hidePassword: 'Hide password',
+    tagline: 'Track. Level Up. Conquer.', showPassword: 'Show password', hidePassword: 'Hide password', copy: 'Copy', focusLenLabel: 'Focus length', taskLabel: 'Task',
     welcomeBack: 'Welcome Back', email: 'Email', password: 'Password',
     forgotPassword: 'Forgot password?', login: 'Login', loggingIn: 'Logging in...',
     noAccount: 'No account?', createOne: 'Create one',
@@ -21,7 +21,9 @@ const DICT = {
     'auth/email-already-in-use': 'Email already registered.', 'auth/invalid-email': 'Invalid email address.',
     'auth/weak-password': 'Password must be at least 6 characters.', 'auth/too-many-requests': 'Too many attempts. Please wait a moment.',
     'auth/invalid-credential': 'Invalid email or password.', 'auth/missing-email': 'Please enter an email address.',
-    somethingWrong: 'Something went wrong. Try again.',
+    'auth/invalid-login-credentials': 'Invalid email or password.', 'auth/network-request-failed': 'No internet connection. Check it and try again.',
+    'auth/user-disabled': 'This account was disabled.',
+    somethingWrong: 'Something went wrong. Try again.', offlineStart: 'No internet right now. Your data will show when it is back.',
 
     // Tabs / header
     tabSchedule: 'My Tasks', tabStudy: 'Study', tabWeekly: 'My Week', tabStats: 'My Stats', tabPartner: 'Study Buddy',
@@ -39,7 +41,7 @@ const DICT = {
     thPrio: 'Priority / XP', thStatus: 'Status', thActions: 'Actions',
     noQuestsDay: 'No quests scheduled for this day.', addQuestDay: '+ Add Quest for This Day',
     noQuests: 'No quests yet. Add your first task to begin your journey!',
-    untimed: 'Tasks without a time', timeHint: 'With a time, the task shows in every view, including By Hour. Clear the time for an "anytime" task.', filteredOut: '{n} task(s) on this day are hidden by the filters.', clearFilters: 'Show all', untimedNote: 'These have no time, so they are not on the hourly grid below. Press ⏰ on a task to give it a time.', setTime: 'Set a time', outsideHours: 'Outside the hours shown ({from}–{to}). You can change them in Settings.', questsN: '{n} quests', nowIs: 'Now: {time}', amHalf: 'AM · 12 AM – 11 AM', pmHalf: 'PM · 12 PM – 11 PM', addAt: '+ Add at {time}', anytime: 'Anytime',
+    untimed: 'Tasks without a time', timeHint: 'With a time, the task shows in every view, including By Hour. Clear the time for an "anytime" task.', filteredOut: '{n} tasks on this day are hidden by the filters.', clearFilters: 'Show all', untimedNote: 'These have no time, so they are not on the hourly grid below. Press ⏰ on a task to give it a time.', setTime: 'Set a time', outsideHours: 'Outside the hours shown ({from}–{to}). You can change them in Settings.', questsN: '{n} quests', nowIs: 'Now: {time}', amHalf: 'AM · 12 AM – 11 AM', pmHalf: 'PM · 12 PM – 11 PM', addAt: '+ Add at {time}', anytime: 'Anytime',
     questsDone: '{done}/{total} Quests Done ({pct}%)', statusDone: '✓ Done', statusPending: '⏳ Pending',
     markPending: 'Mark pending', complete: 'Complete quest', edit: 'Edit', del: 'Delete', focusOn: 'Focus on this',
     low: '🟢 Low', medium: '🟡 Medium', high: '🟠 High', critical: '🔴 Critical',
@@ -72,9 +74,9 @@ const DICT = {
     todayStudy: 'Today: {min} min / {goal} h goal', logManual: 'Log study time manually', minutesPh: 'Minutes', log: 'Log',
     loggedMin: 'Logged {min} min', focusDone: 'Focus session complete! +{xp} XP', breakDone: 'Break over — ready to focus?',
     focusStarted: 'Focus started: {name}', timerRunning: 'A timer is already running.',
-    streakDays: 'day streak', bestStreak: 'Best: {n} days', freezesLeft: '🧊 Freezes left this week: {n}',
-    todayCounted: '✅ Today counts toward your streak', todayNeeds: 'Finish {tasks} task(s) or study {min} min today to keep it',
-    todayNeedsTasks: 'Finish {tasks} task(s) today to keep it', todayNeedsMin: 'Study {min} min today to keep it',
+    streakDays: '{n} day streak', streakOne: '1 day streak', bestStreak: 'Best: {n} days', freezesLeft: '🧊 Freezes left this week: {n}',
+    todayCounted: '✅ Today counts toward your streak', todayNeeds: 'Finish {tasks} tasks or study {min} min today to keep it',
+    todayNeedsTasks: 'Finish {tasks} tasks today to keep it', todayNeedsMin: 'Study {min} min today to keep it',
     exams: 'Exams', addExam: '+ Add Exam', noExams: 'No upcoming exams. Add one to see a countdown.',
     daysLeft: '{n} days left', dayLeft: '1 day left', examTodayLbl: 'Today!', examPast: 'Done', showPast: 'Show past exams',
     subjectsWeek: '📚 Subjects this week', hoursOf: '{h} / {target} h', noTarget: '{h} h (no target)',
@@ -92,20 +94,20 @@ const DICT = {
 
     // Stats
     statsTitle: 'Statistics', statsSub: 'See how, when and what you study.',
-    hoursWeek: 'Study hours this week', avgDay: 'Average per day', sessions: 'Focus sessions', bestHour: 'Best focus hour',
-    chartDaily: 'Study minutes per day', chartSubjects: 'Study minutes by subject (this week)',
+    hoursWeek: 'Study hours', avgDay: 'Average per day', sessions: 'Focus sessions', bestHour: 'Best focus hour (last 30 days)',
+    chartDaily: 'Study minutes per day', chartSubjects: 'Study minutes by subject',
     chartHours: 'Focus minutes by hour of day (last 30 days)', chartHeatmap: 'Daily study activity (last {n} weeks)',
     noData: 'No study sessions yet. Start a focus timer to fill these charts.', less: 'Less', more: 'More',
     bestHourText: 'You focus most around {h}', minutes: 'min', other: 'Other / no subject', table: 'Table view',
 
     // Partner
     partnerZone: 'Partner Zone', partnerSub: 'Challenge a friend. Stay accountable.', yourCode: 'Your Invite Code',
-    yourCodeDesc: 'Share this code with your partner so they can connect to you.', codeResets: 'Code resets every week.',
+    yourCodeDesc: 'Share this code with your partner so they can connect to you.', codeResets: 'Code changes every Sunday.',
     connectPartner: 'Connect with Partner', connectDesc: "Enter your partner's invite code. You will both see each other's progress.",
     codePh: 'Enter partner code (e.g. QUEST-XXXX)', connect: 'Connect', disconnect: 'Disconnect',
     xpWeek: 'XP This Week', tasksDone: 'Tasks Done', level: 'Level', studyHours: 'Study Hours',
     headToHead: 'Head to Head (this week)', you: 'You', vs: 'VS',
-    invalidCode: 'Invalid invite code. Ask your partner to share theirs.', ownCode: "That's your own code!",
+    invalidCode: 'Invalid invite code. Ask your partner to share theirs.', ownCode: "That's your own code!", oldCode: 'This code is from another week. Ask your partner for the new one (it changes every Sunday).',
     partnerNotFound: 'Partner account not found.', connected: 'Connected with {name}!', disconnected: 'Disconnected from partner.',
     connectFailed: 'Failed to connect: {msg}', codeCopied: 'Invite code copied!',
     studyingNow: '🟢 Studying now{subj} — {min} min left', notStudying: '⚪ Not studying right now',
@@ -118,16 +120,16 @@ const DICT = {
 
     // Settings
     settingsTitle: 'Settings', saveSettings: 'Save Settings', settingsSaved: 'Settings saved!', resetDefaults: 'Reset to defaults',
-    confirmReset: 'Reset all settings to defaults?',
+    confirmReset: 'Reset all settings to defaults? What the AI remembers about you and your saved skills stay.',
     secGeneral: '🌐 General', secXp: '⚡ XP & Rewards', secStudy: '🍅 Focus Timer & Study', secExams: '📝 Exams',
-    secStreak: '🔥 Streak', secNotifs: '🔔 Notifications', secPartner: '🤝 Partner', secStats: '📊 Stats', secFiles: '📎 Files', secAssistant: '🤖 Assistant', setAiEnabled: 'Show the assistant button', setAiAsk: 'Ask me about anything I didn\'t say (day, time, priority…)', setAiPlanMin: 'Study plan: minutes per session', setAiPlanHour: 'Study plan: start hour (0–23)', setAiClaude: '✨ Let the AI answer (Gemini free, or Claude; needs your worker link)', setAiClaudeUrl: 'AI worker link', aiClaudeNote: 'To let the AI answer, deploy the worker first (steps in worker/README.md in the repo; Gemini is free), then tick the box and paste its link here. If it can\'t be reached, the basic assistant answers.', invalidUrl: '{field} must be a link starting with https://', setMaxFileMB: 'Biggest file I can attach (MB)',
+    secStreak: '🔥 Streak', secNotifs: '🔔 Notifications', secPartner: '🤝 Partner', secStats: '📊 Stats', secFiles: '📎 Files', secAssistant: '🤖 Assistant', setAiEnabled: 'Show the assistant button', setAiAsk: 'Ask me about anything I didn\'t say (day, time, priority…)', setAiPlanMin: 'Study plan: minutes per session', setAiPlanHour: 'Study plan: start hour (0–23)', setAiClaude: '✨ Use the smart AI (off = only the basic assistant)', setAiClaudeUrl: 'Your own AI server link (optional)', aiClaudeNote: 'The AI is ready for everyone, nothing to set up. Leave the link empty unless you run your own server.', invalidUrl: '{field} must be a link starting with https://', setMaxFileMB: 'Biggest file I can attach (MB)',
     attachments: 'Files & links', addFile: 'Add file', addLink: 'Add link', linkNamePh: 'Name (optional)',
     attHint: 'PDFs, pictures, short videos, any file up to {mb} MB. For long videos, add a link (YouTube, Drive…).',
     fileTooBig: '"{name}" is {size}. The limit is {mb} MB. Upload it to Drive/YouTube and add a link instead.',
-    badLink: 'That doesn\'t look like a link', uploading: 'Uploading {i}/{n}… {pct}%', openFailed: 'Couldn\'t open the file: {msg}',
+    badLink: 'That doesn\'t look like a link', uploading: 'Uploading {i}/{n}… {pct}%', openFailed: 'Couldn\'t open the file: {msg}', fileMissing: 'it was deleted',
     removeAtt: 'Remove', notSavedYet: 'not saved yet', attCount: '{n} files/links',
     setLanguage: 'Language', setWeekStart: 'Week starts on', setDefaultView: 'Default schedule view',
-    setTtStart: 'Timetable first hour (0–23)', setTtEnd: 'Timetable last hour (0–23)',
+    setTtStart: 'Week view: first hour (0–23)', setTtEnd: 'Week view: last hour (0–23)',
     setXpLow: 'XP for Low priority', setXpMedium: 'XP for Medium priority', setXpHigh: 'XP for High priority', setXpCritical: 'XP for Critical priority',
     setStars: 'Daily XP needed for 1–5 stars (comma separated)', setLevels: 'Total XP needed for levels 1–10 (comma separated)',
     setFocus: 'Focus length (min)', setShort: 'Short break (min)', setLong: 'Long break (min)', setLongEvery: 'Long break after N sessions',
@@ -145,11 +147,11 @@ const DICT = {
     notifNote: 'Reminders work while WeeklyQuest is open (in a tab or installed app).',
     sun: 'Sunday', mon: 'Monday', sat: 'Saturday', invalidNumber: '"{field}" must be a number between {min} and {max}.',
     invalidList: '"{field}" needs {n} increasing numbers.', streakNeedsOne: 'Streak needs at least one rule above 0.',
-    ttRange: 'Timetable first hour must be before the last hour.', critBeforeBoost: 'Critical days must be ≤ boost days.',
+    ttRange: 'The first hour must be before the last hour.', critBeforeBoost: 'Critical days must be ≤ boost days.',
 
     // Notifications
-    nTaskSoon: '⏰ "{name}" starts in {min} min', nDaily: "📚 You've studied {min} of {goal} min today. Keep going!",
-    nExam: '📝 {title} is in {n} day(s)', nExamToday: '📝 {title} is today. Good luck!',
+    nTaskSoon: '⏰ "{name}" starts in {min} min', nTaskNow: '⏰ "{name}" starts now', nDaily: "📚 You've studied {min} of {goal} min today. Keep going!",
+    nExam: '📝 {title} is in {n} days', nExamToday: '📝 {title} is today. Good luck!',
     nFocusDone: '🎯 Focus session done! Take a break.', nBreakDone: '☕ Break is over. Back to focus!',
 
     // Misc
@@ -165,21 +167,21 @@ const DICT = {
     guideIntro: 'Everything here is about one idea: plan your study → do it → earn points.',
     guideStepsHead: 'Start in 4 steps',
     g1: '<b>My Tasks</b> → press <b>Subjects</b> and add your subjects (Math, Physics...).',
-    g2: 'Press <b>+ Add task</b>, pick the day, time and subject.',
+    g2: 'Press <b>+ Add Quest</b>, pick the day, time and subject.',
     g3: 'When you finish a task, tick it ✅ and you earn <b>XP</b>.',
     g4: 'Go to <b>Study</b> and press ▶ to start a focus timer. Every session adds XP and counts toward your streak.',
     guideTabsHead: 'What each tab does',
     gtSchedule: '📋 <b>My Tasks</b>: your plan for each day.',
-    gtStudy: '🍅 <b>Study</b>: focus timer, exams countdown and subject progress.',
+    gtStudy: '🍅 <b>Study</b>: a focus timer that grows a tree, and the tasks you want to study.',
     gtWeekly: '🗓️ <b>My Week</b>: your week at a glance, level and badges.',
     gtStats: '📊 <b>My Stats</b>: charts of how much you studied and when.',
     gtPartner: '🤝 <b>Study Buddy</b>: connect with a friend and see each other’s progress.',
     guideTopHead: 'The icons at the top',
     gtStreak: '🔥 <b>Streak</b>: days in a row you studied. Miss a day and it resets.',
     gtXP: '⚡ <b>XP</b>: your total points. More XP = higher level.',
-    gtStars: '⭐ <b>Stars</b>: today only. The more you do today, the more stars (up to 5).',
+    gtStars: '🎨 <b>The coloured square</b>: change the theme.',
     gtAvatar: '🙂 <b>Your initials</b>: menu with settings, language, your name and this guide.',
-    guideFoot: 'Every number (XP, timer length, goals...) can be changed from ⚙️ Settings.',
+    guideFoot: '🤖 The robot in the corner is your AI assistant: ask it to add tasks, plan your week or explain a lesson. Every number (XP, timer length, goals...) can be changed from ⚙️ Settings.',
     gotIt: 'Got it, let’s go!',
     hintSchedule: 'Add your tasks for each day here. Tick a task when you finish it to earn XP.',
     hintStudy: 'Start the timer and watch your tree grow. Add the tasks you want to study with + New.',
@@ -207,7 +209,7 @@ const DICT = {
   },
 
   ar: {
-    tagline: 'تابع. اطلع ليفل. اكسب.', showPassword: 'إظهار الباسورد', hidePassword: 'إخفاء الباسورد',
+    tagline: 'تابع. اطلع ليفل. اكسب.', showPassword: 'إظهار الباسورد', hidePassword: 'إخفاء الباسورد', copy: 'نسخ', focusLenLabel: 'مدة التركيز', taskLabel: 'المهمة',
     welcomeBack: 'أهلاً بيك تاني', email: 'الإيميل', password: 'الباسورد',
     forgotPassword: 'نسيت الباسورد؟', login: 'دخول', loggingIn: 'جاري الدخول...',
     noAccount: 'معندكش حساب؟', createOne: 'اعمل حساب',
@@ -222,7 +224,9 @@ const DICT = {
     'auth/email-already-in-use': 'الإيميل ده متسجل قبل كده.', 'auth/invalid-email': 'الإيميل مش صحيح.',
     'auth/weak-password': 'الباسورد لازم يكون 6 حروف على الأقل.', 'auth/too-many-requests': 'محاولات كتير. استنى شوية.',
     'auth/invalid-credential': 'الإيميل أو الباسورد غلط.', 'auth/missing-email': 'اكتب الإيميل.',
-    somethingWrong: 'حصلت مشكلة. جرّب تاني.',
+    'auth/invalid-login-credentials': 'الإيميل أو الباسورد غلط.', 'auth/network-request-failed': 'مفيش نت. اتأكد من الاتصال وجرّب تاني.',
+    'auth/user-disabled': 'الحساب ده مقفول.',
+    somethingWrong: 'حصلت مشكلة. جرّب تاني.', offlineStart: 'مفيش نت دلوقتي. بياناتك هتظهر أول ما يرجع.',
 
     tabSchedule: 'مهامي', tabStudy: 'المذاكرة', tabWeekly: 'ملخص الأسبوع', tabStats: 'إحصائياتي', tabPartner: 'صاحبي',
     settings: 'الإعدادات', logout: 'خروج', language: 'English', enableNotifs: 'تفعيل الإشعارات', until: 'لحد {time}', installApp: 'نزّل الموقع كبرنامج',
@@ -269,7 +273,7 @@ const DICT = {
     todayStudy: 'النهارده: {min} دقيقة / الهدف {goal} ساعة', logManual: 'سجّل وقت مذاكرة بإيدك', minutesPh: 'دقايق', log: 'سجّل',
     loggedMin: 'اتسجّل {min} دقيقة', focusDone: 'جلسة التركيز خلصت! +{xp} XP', breakDone: 'الراحة خلصت — جاهز تركّز؟',
     focusStarted: 'التركيز بدأ: {name}', timerRunning: 'فيه تايمر شغال بالفعل.',
-    streakDays: 'يوم ورا بعض', bestStreak: 'أحسن رقم: {n} يوم', freezesLeft: '🧊 أيام الحماية الباقية الأسبوع ده: {n}',
+    streakDays: '{n} يوم ورا بعض', streakOne: 'يوم واحد', bestStreak: 'أحسن رقم: {n} يوم', freezesLeft: '🧊 أيام الحماية الباقية الأسبوع ده: {n}',
     todayCounted: '✅ النهارده اتحسب في السلسلة', todayNeeds: 'خلّص {tasks} مهمة أو ذاكر {min} دقيقة النهارده عشان السلسلة متقطعش',
     todayNeedsTasks: 'خلّص {tasks} مهمة النهارده عشان السلسلة متقطعش', todayNeedsMin: 'ذاكر {min} دقيقة النهارده عشان السلسلة متقطعش',
     exams: 'الامتحانات', addExam: '+ امتحان جديد', noExams: 'مفيش امتحانات جاية. ضيف امتحان عشان تشوف العد التنازلي.',
@@ -287,19 +291,19 @@ const DICT = {
     studyMinShort: '{min} دقيقة',
 
     statsTitle: 'الإحصائيات', statsSub: 'اعرف بتذاكر إمتى وقد إيه وإيه.',
-    hoursWeek: 'ساعات المذاكرة الأسبوع ده', avgDay: 'المتوسط في اليوم', sessions: 'جلسات التركيز', bestHour: 'أحسن ساعة تركيز',
-    chartDaily: 'دقايق المذاكرة في كل يوم', chartSubjects: 'دقايق المذاكرة لكل مادة (الأسبوع ده)',
+    hoursWeek: 'ساعات المذاكرة', avgDay: 'المتوسط في اليوم', sessions: 'جلسات التركيز', bestHour: 'أحسن ساعة تركيز (آخر 30 يوم)',
+    chartDaily: 'دقايق المذاكرة في كل يوم', chartSubjects: 'دقايق المذاكرة لكل مادة',
     chartHours: 'دقايق التركيز حسب ساعة اليوم (آخر 30 يوم)', chartHeatmap: 'نشاط المذاكرة اليومي (آخر {n} أسبوع)',
     noData: 'مفيش جلسات مذاكرة لسه. شغّل تايمر التركيز والرسومات هتتملي.', less: 'أقل', more: 'أكتر',
     bestHourText: 'إنت بتركّز أكتر حوالين الساعة {h}', minutes: 'دقيقة', other: 'تاني / من غير مادة', table: 'عرض كجدول',
 
     partnerZone: 'ركن الشريك', partnerSub: 'نافس صاحبك. والتزموا سوا.', yourCode: 'كود الدعوة بتاعك',
-    yourCodeDesc: 'ابعت الكود ده لصاحبك عشان يتوصل بيك.', codeResets: 'الكود بيتغير كل أسبوع.',
+    yourCodeDesc: 'ابعت الكود ده لصاحبك عشان يتوصل بيك.', codeResets: 'الكود بيتغير كل يوم حد.',
     connectPartner: 'اتوصل بشريك', connectDesc: 'اكتب كود صاحبك. انتو الاتنين هتشوفوا تقدّم بعض.',
     codePh: 'اكتب كود الشريك (مثلاً QUEST-XXXX)', connect: 'اتوصل', disconnect: 'افصل',
     xpWeek: 'XP الأسبوع ده', tasksDone: 'مهام خلصت', level: 'الليفل', studyHours: 'ساعات مذاكرة',
     headToHead: 'وش لوش (الأسبوع ده)', you: 'إنت', vs: 'ضد',
-    invalidCode: 'الكود غلط. اطلب من صاحبك يبعتلك الكود بتاعه.', ownCode: 'ده الكود بتاعك إنت!',
+    invalidCode: 'الكود غلط. اطلب من صاحبك يبعتلك الكود بتاعه.', ownCode: 'ده الكود بتاعك إنت!', oldCode: 'الكود ده بتاع أسبوع تاني. اطلب من صاحبك الكود الجديد (بيتغير كل يوم حد).',
     partnerNotFound: 'حساب الشريك مش موجود.', connected: 'اتوصلت بـ {name}!', disconnected: 'اتفصلت عن الشريك.',
     connectFailed: 'التوصيل فشل: {msg}', codeCopied: 'الكود اتنسخ!',
     studyingNow: '🟢 بيذاكر دلوقتي{subj} — فاضل {min} دقيقة', notStudying: '⚪ مش بيذاكر دلوقتي',
@@ -311,16 +315,16 @@ const DICT = {
     noChallenge: 'مفيش تحدّي', choosePartner: 'الشريك:',
 
     settingsTitle: 'الإعدادات', saveSettings: 'احفظ الإعدادات', settingsSaved: 'الإعدادات اتحفظت!', resetDefaults: 'رجّع الافتراضي',
-    confirmReset: 'ترجّع كل الإعدادات للافتراضي؟',
+    confirmReset: 'ترجّع كل الإعدادات للافتراضي؟ اللي الـ AI فاكره عنك والـ skills بتاعتك هيفضلوا.',
     secGeneral: '🌐 عام', secXp: '⚡ الـ XP والمكافآت', secStudy: '🍅 تايمر التركيز والمذاكرة', secExams: '📝 الامتحانات',
-    secStreak: '🔥 السلسلة', secNotifs: '🔔 الإشعارات', secPartner: '🤝 الشريك', secStats: '📊 الإحصائيات', secFiles: '📎 الملفات', secAssistant: '🤖 المساعد', setAiEnabled: 'اظهر زرار المساعد', setAiAsk: 'اسألني عن أي حاجة مقولتهاش (اليوم، الساعة، الأولوية…)', setAiPlanMin: 'خطة المذاكرة: دقايق كل جلسة', setAiPlanHour: 'خطة المذاكرة: ساعة البداية (0–23)', setAiClaude: '✨ خلي الـ AI يرد (Gemini ببلاش أو Claude؛ محتاج رابط السيرفر بتاعك)', setAiClaudeUrl: 'رابط سيرفر الـ AI', aiClaudeNote: 'عشان الـ AI يرد، ارفع السيرفر الأول (الخطوات في ملف README اللي في فولدر worker في الريبو؛ Gemini ببلاش)، وبعدين علّم هنا وحط رابطه. ولو مش متاح، المساعد العادي هيرد.', invalidUrl: '{field} لازم يكون رابط بيبدأ بـ https://', setMaxFileMB: 'أكبر حجم ملف أقدر أرفعه (ميجا)',
+    secStreak: '🔥 السلسلة', secNotifs: '🔔 الإشعارات', secPartner: '🤝 الشريك', secStats: '📊 الإحصائيات', secFiles: '📎 الملفات', secAssistant: '🤖 المساعد', setAiEnabled: 'اظهر زرار المساعد', setAiAsk: 'اسألني عن أي حاجة مقولتهاش (اليوم، الساعة، الأولوية…)', setAiPlanMin: 'خطة المذاكرة: دقايق كل جلسة', setAiPlanHour: 'خطة المذاكرة: ساعة البداية (0–23)', setAiClaude: '✨ استخدم الـ AI الذكي (لو قفلته، المساعد البسيط بس اللي هيرد)', setAiClaudeUrl: 'رابط سيرفر AI بتاعك إنت (اختياري)', aiClaudeNote: 'الـ AI شغال مع كل الناس ومش محتاج أي إعداد. سيب الرابط فاضي إلا لو عندك سيرفر بتاعك.', invalidUrl: '{field} لازم يكون رابط بيبدأ بـ https://', setMaxFileMB: 'أكبر حجم ملف أقدر أرفعه (ميجا)',
     attachments: 'ملفات ولينكات', addFile: 'ضيف ملف', addLink: 'ضيف لينك', linkNamePh: 'الاسم (اختياري)',
     attHint: 'PDF، صور، فيديوهات قصيرة، أي ملف لحد {mb} ميجا. الفيديوهات الطويلة حطها لينك (يوتيوب، درايف…).',
     fileTooBig: '"{name}" حجمه {size}. الحد {mb} ميجا. ارفعه على درايف/يوتيوب وحطه لينك.',
-    badLink: 'ده مش شكل لينك', uploading: 'بيرفع {i}/{n}… {pct}%', openFailed: 'مش عارف أفتح الملف: {msg}',
+    badLink: 'ده مش شكل لينك', uploading: 'بيرفع {i}/{n}… {pct}%', openFailed: 'مش عارف أفتح الملف: {msg}', fileMissing: 'اتمسح',
     removeAtt: 'شيل', notSavedYet: 'لسه متحفظش', attCount: '{n} ملفات/لينكات',
     setLanguage: 'اللغة', setWeekStart: 'الأسبوع بيبدأ يوم', setDefaultView: 'شكل الجدول الافتراضي',
-    setTtStart: 'أول ساعة في الجدول (0–23)', setTtEnd: 'آخر ساعة في الجدول (0–23)',
+    setTtStart: 'عرض الأسبوع: أول ساعة (0–23)', setTtEnd: 'عرض الأسبوع: آخر ساعة (0–23)',
     setXpLow: 'XP للأولوية القليلة', setXpMedium: 'XP للأولوية المتوسطة', setXpHigh: 'XP للأولوية العالية', setXpCritical: 'XP للأولوية الحرجة',
     setStars: 'XP اليوم المطلوب لـ 1–5 نجوم (افصل بفاصلة)', setLevels: 'مجموع XP المطلوب لليفلات 1–10 (افصل بفاصلة)',
     setFocus: 'مدة التركيز (دقيقة)', setShort: 'راحة قصيرة (دقيقة)', setLong: 'راحة طويلة (دقيقة)', setLongEvery: 'راحة طويلة بعد كام جلسة',
@@ -338,9 +342,9 @@ const DICT = {
     notifNote: 'التذكيرات بتشتغل طول ما WeeklyQuest مفتوح (في تاب أو كتطبيق متسطّب).',
     sun: 'الحد', mon: 'الاتنين', sat: 'السبت', invalidNumber: '"{field}" لازم يكون رقم من {min} لـ {max}.',
     invalidList: '"{field}" محتاج {n} أرقام كل واحد أكبر من اللي قبله.', streakNeedsOne: 'السلسلة محتاجة شرط واحد على الأقل أكبر من 0.',
-    ttRange: 'أول ساعة في الجدول لازم تبقى قبل آخر ساعة.', critBeforeBoost: 'أيام "حرجة" لازم تبقى أقل من أو تساوي أيام "علّيها درجة".',
+    ttRange: 'أول ساعة لازم تبقى قبل آخر ساعة.', critBeforeBoost: 'أيام "حرجة" لازم تبقى أقل من أو تساوي أيام "علّيها درجة".',
 
-    nTaskSoon: '⏰ "{name}" هتبدأ بعد {min} دقيقة', nDaily: '📚 ذاكرت {min} من {goal} دقيقة النهارده. كمّل!',
+    nTaskSoon: '⏰ "{name}" هتبدأ بعد {min} دقيقة', nTaskNow: '⏰ "{name}" هتبدأ دلوقتي', nDaily: '📚 ذاكرت {min} من {goal} دقيقة النهارده. كمّل!',
     nExam: '📝 {title} فاضل عليه {n} يوم', nExamToday: '📝 {title} النهارده. بالتوفيق!',
     nFocusDone: '🎯 جلسة التركيز خلصت! خد راحة.', nBreakDone: '☕ الراحة خلصت. يلا نركّز!',
 
@@ -361,16 +365,16 @@ const DICT = {
     g4: 'روح <b>المذاكرة</b> ودوس ▶ عشان تشغّل التايمر. كل جلسة بتزوّد XP وبتحسب في الستريك.',
     guideTabsHead: 'كل تبويب بيعمل إيه',
     gtSchedule: '📋 <b>مهامي</b>: خطتك لكل يوم.',
-    gtStudy: '🍅 <b>المذاكرة</b>: تايمر التركيز، العد التنازلي للامتحانات، وتقدّمك في كل مادة.',
+    gtStudy: '🍅 <b>المذاكرة</b>: تايمر تركيز بيكبّر شجرة، والمهام اللي عايز تذاكرها.',
     gtWeekly: '🗓️ <b>ملخص الأسبوع</b>: أسبوعك في نظرة، الليفل والإنجازات.',
     gtStats: '📊 <b>إحصائياتي</b>: رسومات بتوضّح ذاكرت قد إيه وإمتى.',
     gtPartner: '🤝 <b>صاحبي</b>: اربط حسابك بصاحبك وتابعوا بعض.',
     guideTopHead: 'الأيقونات اللي فوق',
     gtStreak: '🔥 <b>الستريك</b>: عدد الأيام ورا بعض اللي ذاكرت فيها. لو فوّت يوم بيرجع صفر.',
     gtXP: '⚡ <b>XP</b>: مجموع نقطك كله. كل ما يزيد الليفل بتاعك يعلى.',
-    gtStars: '⭐ <b>النجوم</b>: للنهارده بس. كل ما تعمل أكتر النهارده تاخد نجوم أكتر (لحد 5).',
+    gtStars: '🎨 <b>المربع الملوّن</b>: غيّر الثيم.',
     gtAvatar: '🙂 <b>الحروف بتاعة اسمك</b>: قايمة فيها الإعدادات واللغة واسمك والدليل ده.',
-    guideFoot: 'أي رقم (الـ XP، مدة التايمر، الأهداف...) تقدر تغيّره من ⚙️ الإعدادات.',
+    guideFoot: '🤖 الروبوت اللي في الركن هو المساعد بتاعك: قوله يضيف مهام أو ينظم أسبوعك أو يشرحلك درس. وأي رقم (الـ XP، مدة التايمر، الأهداف...) تقدر تغيّره من ⚙️ الإعدادات.',
     gotIt: 'تمام، يلا بينا!',
     hintSchedule: 'هنا بتحط مهامك لكل يوم. لما تخلّص مهمة علّم عليها عشان تاخد XP.',
     hintStudy: 'شغّل التايمر وشوف الشجرة بتكبر. ضيف المهام اللي عايز تذاكرها من + جديد.',
@@ -398,22 +402,46 @@ const DICT = {
   },
 };
 
-let lang = localStorage.getItem('wq_lang') || 'en';
+let lang = 'en';
+try { lang = localStorage.getItem('wq_lang') === 'ar' ? 'ar' : 'en'; } catch (e) {}
 
 export function getLang() { return lang; }
 export function locale() { return lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US'; }
 
+// Arabic nouns change with the number: يوم واحد، يومين، 5 أيام، 15 يوم
+const COUNTED = {
+  'يوم': ['يوم', 'واحد', 'يومين', 'أيام'], 'أسبوع': ['أسبوع', 'واحد', 'أسبوعين', 'أسابيع'],
+  'ثانية': ['ثانية', 'واحدة', 'ثانيتين', 'ثواني'], 'دقيقة': ['دقيقة', 'واحدة', 'دقيقتين', 'دقايق'], 'ساعة': ['ساعة', 'واحدة', 'ساعتين', 'ساعات'],
+  'مهمة': ['مهمة', 'واحدة', 'مهمتين', 'مهام'], 'مهام': ['مهمة', 'واحدة', 'مهمتين', 'مهام'], 'جلسة': ['جلسة', 'واحدة', 'جلستين', 'جلسات'],
+  'مستخدم': ['مستخدم', 'واحد', '2 مستخدمين', 'مستخدمين'], 'تجميد': ['تجميد', 'واحد', 'تجميدين', 'تجميدات'],
+};
+/** arCount(5, 'يوم') → "5 أيام". `plain`: just "ساعة" for one, as in "ساعة و5 دقايق". */
+export function arCount(n, word, plain = false, mark = '') {
+  const [one, only, two, few] = COUNTED[word], r = n % 100;
+  if (n === 1) return `${one}${plain ? '' : ' ' + only}${mark}`;
+  if (n === 2) return two + mark;
+  return `${n}${mark} ${r >= 3 && r <= 10 ? few : one}`;
+}
+const COUNT_RE = new RegExp(`\\{(\\w+)\\}(</b>)? (${Object.keys(COUNTED).join('|')})(?![\\u0621-\\u064A])`, 'g');
+/** Put the values into a text: "{n} يوم" with n = 5 → "5 أيام", "{n} days" with n = 1 → "1 day". */
+export function fillText(s, vars = {}) {
+  if (typeof s !== 'string') return s;
+  return s
+    .replace(COUNT_RE, (m, k, mark, word) => (k !== 'name' && /^\d+$/.test(String(vars[k] ?? '')) ? arCount(+vars[k], word, false, mark) : m))
+    .replace(/\{(\w+)\}(<\/b>)? (day|week|user|quest|file|task|time|session)s\b/g, (m, k, mark = '', word) => (String(vars[k]) === '1' ? `1${mark} ${word}` : m))
+    .replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m));
+}
+
 export function t(key, vars) {
-  let s = DICT[lang]?.[key] ?? DICT.en[key] ?? key;
-  if (vars) for (const k in vars) s = s.split(`{${k}}`).join(vars[k]);
-  return s;
+  const s = DICT[lang]?.[key] ?? DICT.en[key] ?? key;
+  return vars ? fillText(s, vars) : s;
 }
 
 export function dayNamesShort() { return t('dayNamesShort').split(','); }
 
 export function setLang(newLang) {
   lang = newLang === 'ar' ? 'ar' : 'en';
-  localStorage.setItem('wq_lang', lang);
+  try { localStorage.setItem('wq_lang', lang); } catch (e) {}
   applyStaticTranslations();
 }
 
@@ -423,4 +451,6 @@ export function applyStaticTranslations(root = document) {
   root.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   root.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   root.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+  root.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+  root.querySelectorAll('.modal-close').forEach(el => { el.setAttribute('aria-label', t('close')); });
 }

@@ -8,6 +8,7 @@
 //  • "did you mean …?" buttons when nothing else matched
 // assistant.js hands in its helpers with funInit (that avoids an import loop).
 import { store } from './store.js';
+import { arCount } from './i18n.js';
 import { notify, beep } from './notify.js';
 
 let api = null;
@@ -235,8 +236,10 @@ function randomNumber(lo = 1, hi = 100) {
 }
 function parseRange(n) {
   const m = n.match(/(?:من|بين|between|from)\s?(-?\d{1,9})\s?(?:لحد|الي|ل|to|and|و|-)\s?(-?\d{1,9})/)
-    || n.match(/(-?\d{1,9})\s?(?:-|to|لحد|ل)\s?(-?\d{1,9})/);
-  return m ? [+m[1], +m[2]] : null;
+    || n.match(/(-?\d{1,9})\s?(?:-|to|لحد|ل)\s?(-?\d{1,9})/) || n.match(/(-?\d{1,9})\s+(-?\d{1,9})/);
+  if (m) return [+m[1], +m[2]];
+  const top = n.match(/\d{1,9}/);                       // "random number 50" → 1 to 50
+  return top ? [1, +top[0]] : null;
 }
 
 // ── "Pick for me": "اختارلي بين فيزيا وكيمياء", "أذاكر فيزيا ولا كيمياء؟", "pizza or burger" ──
@@ -600,17 +603,15 @@ function cancelReminder(id) {
 }
 const upcoming = () => remLoad().filter(r => r.at > Date.now()).sort((a, b) => a.at - b.at);
 
-let titleTimer = null, baseTitle = null;
+let titleTimer = null;
 function flashTitle(msg) {
   if (document.visibilityState === 'visible' && document.hasFocus()) return;
-  if (baseTitle === null) baseTitle = document.title;
   clearInterval(titleTimer);
   let on = false;
-  titleTimer = setInterval(() => { document.title = (on = !on) ? msg : baseTitle; }, 1000);
+  titleTimer = setInterval(() => { document.title = (on = !on) ? msg : 'WeeklyQuest'; }, 1000);
   const stop = () => {
     clearInterval(titleTimer); titleTimer = null;
-    if (baseTitle !== null) document.title = baseTitle;
-    baseTitle = null;
+    document.title = 'WeeklyQuest';                 // a running focus timer writes its own again within a second
     window.removeEventListener('focus', stop);
     document.removeEventListener('visibilitychange', vis);
   };
@@ -653,9 +654,9 @@ export function stopReminders() {
 }
 
 function durText(sec) {
-  if (sec < 60) return T(`${sec} ثانية`, `${sec} sec`);
+  if (sec < 60) return T(arCount(sec, 'ثانية', true), `${sec} sec`);
   const min = Math.round(sec / 60);
-  return min < 60 ? T(`${min} دقيقة`, `${min} min`) : api.fmtMinutes(min);
+  return min < 60 ? T(arCount(min, 'دقيقة', true), `${min} min`) : api.fmtMinutes(min);
 }
 function sayReminderSet(r, sec) {
   const at = new Date(r.at);
@@ -669,6 +670,10 @@ function sayReminderSet(r, sec) {
 }
 /** A reminder from another part of the assistant ("فكرني أشرب بعد ساعة" buttons). */
 export function remindIn(sec, label) { sayReminderSet(addReminder(sec, label), sec); }
+/** For the AI's set_reminder tool: no message of its own. */
+export function quietReminder(min, label) { const r = addReminder(Math.round(min * 60), String(label || '').slice(0, 120)); return { id: r.id, time: hhmm(new Date(r.at)) }; }
+export { cancelReminder };
+export const remindersText = () => upcoming().map(r => `${hhmm(new Date(r.at))}${r.label ? ' ' + r.label : ''}`).join(' · ');
 
 function listReminders() {
   const list = upcoming();

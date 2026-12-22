@@ -1,18 +1,27 @@
-// Assistant extras: chat history (kept on this device) and voice (speak to it / hear its replies).
+// Assistant extras: chat history (kept on this device) and voice typing.
 
 // ══════════════════════ HISTORY ══════════════════════
 const MAX_CHATS = 40;
+// The browser gives the whole site about 5 million characters. Chats take at most
+// this many, so the timer and the settings always have room.
+const MAX_STORED = 1_500_000;
+const MAX_IMG = 60_000;                         // a saved picture bigger than this becomes a small 🖼️ mark
 const key = uid => `wq_ai_chats_${uid || 'guest'}`;
 
 export function loadChats(uid) {
   try { const a = JSON.parse(localStorage.getItem(key(uid)) || '[]'); return Array.isArray(a) ? a : []; }
   catch (e) { return []; }
 }
+const noImages = (html, max) => String(html || '').replace(/<img\b[^>]*>/g, tag => (tag.length > max ? '<span class="ai-msg-file">🖼️</span>' : tag));
 function storeChats(uid, list) {
-  let l = list.slice(0, MAX_CHATS);
-  for (;;) {                                   // drop the oldest chats if the browser storage is full
-    try { localStorage.setItem(key(uid), JSON.stringify(l)); return true; }
-    catch (e) { if (l.length <= 1) return false; l = l.slice(0, -1); }
+  let l = list.slice(0, MAX_CHATS).map(c => ({ ...c, html: noImages(c.html, MAX_IMG) }));
+  let text = JSON.stringify(l);
+  // Too big: drop the pictures of the oldest chats first, then the oldest chats themselves
+  for (let i = l.length - 1; i > 0 && text.length > MAX_STORED; i--) { l[i] = { ...l[i], html: noImages(l[i].html, 0) }; text = JSON.stringify(l); }
+  while (l.length > 1 && text.length > MAX_STORED) { l = l.slice(0, -1); text = JSON.stringify(l); }
+  for (;;) {                                   // the browser itself may still say "full"
+    try { localStorage.setItem(key(uid), text); return true; }
+    catch (e) { if (l.length <= 1) return false; l = l.slice(0, -1); text = JSON.stringify(l); }
   }
 }
 
@@ -36,124 +45,89 @@ function slimState(state) {
 
 /** Saves (or updates) a chat. html = the messages as shown, without buttons. */
 export function saveChat(uid, chat) {
-  const list = loadChats(uid).filter(c => c.id !== chat.id);
-  list.unshift({ ...chat, state: slimState(chat.state), at: Date.now() });
-  return storeChats(uid, list);
+  const old = loadChats(uid);
+  const same = old.find(c => c.id === chat.id);
+  const next = { ...chat, state: slimState(chat.state) };
+  // Only looked at, not changed: keep its place and its date in the list
+  if (same && same.html === noImages(next.html, MAX_IMG)) return true;
+  return storeChats(uid, [{ ...next, at: Date.now() }, ...old.filter(c => c.id !== chat.id)]);
 }
 export function deleteChat(uid, id) { storeChats(uid, loadChats(uid).filter(c => c.id !== id)); }
 
 /** The visible messages, cleaned for saving (no buttons, no typing dots, no download links that won't work later). */
 export function snapshotHtml(box) {
   const c = box.cloneNode(true);
-  c.querySelectorAll('.ai-actions, .ai-dots, .ai-speak').forEach(e => e.remove());
+  c.querySelectorAll('.ai-actions, .ai-dots').forEach(e => e.remove());
+  c.querySelectorAll('.ai-math[data-tex]').forEach(e => { e.textContent = e.dataset.tex; delete e.dataset.tex; });       // keep the short LaTeX, not its drawing
   c.querySelectorAll('a.ai-pdf-link').forEach(a => { const s = document.createElement('span'); s.className = 'ai-pdf-old'; s.textContent = '📄 ' + a.textContent.replace(/^⬇️\s*/, ''); a.replaceWith(s); });
   c.querySelectorAll('.ai-msg').forEach(m => { if (!m.textContent.trim() && !m.querySelector('img')) m.remove(); });
   return c.innerHTML;
 }
 
-// ══════════════════════ VOICE ══════════════════════
+// ══════════════════════ VOICE TYPING ══════════════════════
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canListen = !!SR;
-export const canSpeak = 'speechSynthesis' in window;
+// Chrome on Android repeats everything said so far in each result when it runs continuously,
+// which wrote sentences two and three times. There it listens one sentence at a time and restarts.
+const ANDROID = /Android/i.test(navigator.userAgent);
+const tidy = s => s.replace(/\s+/g, ' ').trim();
 
-let rec = null, keepOn = false;
+let rec = null, keepOn = false, again = null;
 /** Listens until stopListening() is called (restarts itself if the browser stops on silence).
- *  lang: 'ar' | 'en'. onText(textSoFar). onEnd(finalText) when you stop. */
+ *  lang: 'ar' | 'en'. onText(textSoFar). onEnd(finalText) when it stops. */
 export function listen(lang, { onText, onEnd, onError }) {
   if (!SR) { onError?.('unsupported'); return () => {}; }
   stopListening();
   keepOn = true;
   let done = '';                                   // text from earlier rounds (after a silence restart)
+  let fails = 0;                                   // rounds in a row that ended at once with nothing
   const start = () => {
     const r = new SR();
     rec = r;
     r.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
     r.interimResults = true;
-    r.continuous = true;
+    r.continuous = !ANDROID;
     r.maxAlternatives = 1;
-    let finals = '';
+    const began = Date.now();
+    let finals = '', heard = false, problem = '';
     r.onresult = e => {
       let interim = '';
-      finals = '';
+      finals = ''; heard = true;
       for (let i = 0; i < e.results.length; i++) {
         const x = e.results[i];
         if (x.isFinal) finals += x[0].transcript + ' '; else interim += x[0].transcript;
       }
-      onText?.((done + ' ' + finals + interim).replace(/\s+/g, ' ').trim());
+      onText?.(tidy(done + ' ' + finals + interim));
     };
     r.onerror = e => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { keepOn = false; onError?.(e.error); }
+      problem = e.error;
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'aborted', 'language-not-supported'].includes(e.error)) {
+        const mine = keepOn;                       // "aborted" also comes from our own stop
+        keepOn = false;
+        if (e.error !== 'aborted' && mine) onError?.(e.error);
+      }
     };
     r.onend = () => {
-      done = (done + ' ' + finals).replace(/\s+/g, ' ').trim();
-      if (keepOn) { try { start(); return; } catch (x) { keepOn = false; } }
-      rec = null;
-      onEnd?.(done);
+      if (rec !== r) return;
+      done = tidy(done + ' ' + finals);
+      // No internet makes it end at once, over and over: give up after a few tries
+      fails = !heard && Date.now() - began < 1500 && problem !== 'no-speech' ? fails + 1 : 0;
+      if (keepOn && fails >= 4) { keepOn = false; onError?.(problem || 'network'); }
+      if (keepOn) { again = setTimeout(() => { again = null; try { start(); } catch (x) { finish(); } }, fails ? 400 : 60); return; }
+      finish();
     };
-    try { r.start(); } catch (x) { keepOn = false; rec = null; onError?.('start'); }
+    r.start();
   };
-  start();
+  const finish = () => { keepOn = false; rec = null; onEnd?.(done); };
+  finishNow = finish;
+  try { start(); } catch (x) { keepOn = false; rec = null; onError?.('start'); }
   return stopListening;
 }
-export function stopListening() { keepOn = false; try { rec?.stop(); } catch (e) {} }
-export const isListening = () => !!rec;
-
-// Speaking: Arabic parts in an Arabic voice, English parts in an English voice
-function voices() { return canSpeak ? speechSynthesis.getVoices() : []; }
-if (canSpeak) speechSynthesis.onvoiceschanged = () => {};
-function pickVoice(lang) {
-  const v = voices();
-  const prefs = lang === 'ar' ? ['ar-EG', 'ar-SA', 'ar'] : ['en-US', 'en-GB', 'en'];
-  for (const p of prefs) {
-    const list = v.filter(x => x.lang?.toLowerCase().startsWith(p.toLowerCase()));
-    const good = list.find(x => /natural|online|google|neural/i.test(x.name)) || list[0];
-    if (good) return good;
-  }
-  return null;
+let finishNow = null;
+export function stopListening() {
+  keepOn = false;
+  // Between two rounds nothing is running, so there is no "end" event to wait for
+  if (again) { clearTimeout(again); again = null; if (rec) { const f = finishNow; rec = null; f?.(); return; } }
+  try { rec?.stop(); } catch (e) {}
 }
-function toPlain(htmlOrText) {
-  const d = document.createElement('div');
-  d.innerHTML = htmlOrText;
-  d.querySelectorAll('.katex-mathml, .ai-actions, .ai-speak, .ai-msg-files').forEach(e => e.remove());
-  return (d.textContent || '')
-    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')     // no emoji read out
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/[*_#`>|]/g, ' ').replace(/\s+/g, ' ').trim();
-}
-/** Splits text into runs of Arabic and non-Arabic so each run gets the right voice. */
-function runs(text) {
-  const out = [];
-  const re = /([\u0600-\u06FF][\u0600-\u06FF\s\d.,،؟!?:%\-()]*)|([^\u0600-\u06FF]+)/g;
-  let m;
-  while ((m = re.exec(text))) {
-    const s = m[0].trim(); if (!/[\p{L}\p{N}]/u.test(s)) continue;
-    const lang = m[1] ? 'ar' : 'en';
-    if (out.length && out[out.length - 1].lang === lang) out[out.length - 1].text += ' ' + s;
-    else out.push({ lang, text: s });
-  }
-  return out;
-}
-let speakingEl = null;
-export function speak(htmlOrText, { onEnd, el } = {}) {
-  if (!canSpeak) return;
-  stopSpeaking();
-  const text = toPlain(htmlOrText).slice(0, 4000);
-  const parts = runs(text);
-  if (!parts.length) return;
-  speakingEl = el || null;
-  speakingEl?.classList.add('is-speaking');
-  parts.forEach((p, i) => {
-    const u = new SpeechSynthesisUtterance(p.text);
-    u.lang = p.lang === 'ar' ? 'ar-EG' : 'en-US';
-    const v = pickVoice(p.lang); if (v) u.voice = v;
-    u.rate = p.lang === 'ar' ? 1 : 1.02;
-    if (i === parts.length - 1) u.onend = u.onerror = () => { speakingEl?.classList.remove('is-speaking'); speakingEl = null; onEnd?.(); };
-    speechSynthesis.speak(u);
-  });
-}
-export function stopSpeaking() {
-  if (!canSpeak) return;
-  speechSynthesis.cancel();
-  speakingEl?.classList.remove('is-speaking'); speakingEl = null;
-}
-export const isSpeaking = () => canSpeak && speechSynthesis.speaking;
+export const isListening = () => !!rec && keepOn;

@@ -1,24 +1,23 @@
 // ─── assistant-claude.js ──────────────────────────────
-// Optional: let Claude answer in the assistant panel. The chat goes to the
-// user's own Cloudflare Worker (worker/), which holds the API key and calls
-// Claude. Claude asks for actions through tools, and they run here, on the
-// same store.api / store.study the rest of the UI uses. If the worker can't
-// be reached, assistant.js falls back to the built-in rule-based helper.
+// The AI that answers in the assistant panel. The chat goes to the site's
+// Cloudflare Worker (worker/), which holds the API key and calls the model.
+// The model asks for actions through tools, and they run here, on the same
+// store.api / store.study the rest of the UI uses.
 import { auth } from './firebase-config.js';
-import { store } from './store.js';
+import { store, lsGet } from './store.js';
 import { settings, saveSettings, calcLevel } from './settings.js';
 import { getLang } from './i18n.js';
 import { toISODate, todayISO, addDays, daysUntil, parseISODate, startOfWeek } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { toContent } from './ai-files.js';
 import { makePdf, downloadUrl } from './ai-pdf.js';
+import { quietReminder, cancelReminder, remindersText } from './assistant-fun.js';
 let made = [];                       // PDFs made during the current turn
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
 
 const MAX_ROUNDS = 8;                    // tool rounds per message
-const IDLE_RESET_MS = 6 * 3600 * 1000;   // a new chat after 6 quiet hours
 const MAX_CHARS = 300_000;               // restart a chat that grows past this
 const MAX_MESSAGES = 120;                // …or has this many messages (the worker takes 160)
 
@@ -31,21 +30,20 @@ const TX = {
     stopped: '⏹️ وقفت.', stoppedDid: '⏹️ وقفت. اللي اتعمل قبل ما توقف:',
     empty: 'تمام 👍', doneNoText: 'تمام، خلصت ✅',
     tooManySteps: 'الطلب ده محتاج خطوات كتير، وقفت عند هنا. قولي أكمل لو عايز.',
-    fallback: '⚠️ {why}. هرد عليك بالمساعد العادي.',
     halfDone: '⚠️ {why}. اللي اتعمل لحد دلوقتي اتحفظ.',
     why: {
-      network: 'مش قادر أوصل للمساعد الذكي (النت أو رابط السيرفر)',
-      timeout: 'المساعد الذكي اتأخر في الرد',
-      auth: 'محتاج تسجل دخول تاني',
-      forbidden: 'الحساب ده مش متضاف في ALLOWED_EMAILS على السيرفر',
-      not_configured: 'السيرفر لسه مش متظبط: ALLOWED_EMAILS فاضي',
-      config: 'السيرفر لسه مش متظبط: {msg}',
-      origin: 'رابط الموقع ده مش متضاف في ALLOWED_ORIGINS على السيرفر',
-      rate: 'رسايل كتير ورا بعض، استنى دقيقة',
-      too_long: 'المحادثة طولت أوي، امسحها وابدأ من جديد',
-      anthropic: 'الـ AI رجّع خطأ: {msg}',
-      provider: 'الـ AI رجّع خطأ: {msg}',
-      other: 'حصلت مشكلة: {msg}',
+      network: 'مش قادر أوصل للـ AI. اتأكد من النت',
+      timeout: 'الـ AI اتأخر في الرد',
+      auth: 'محتاج تعمل خروج وتدخل تاني',
+      forbidden: 'الحساب ده مش مسموحله يستخدم الـ AI',
+      not_configured: 'الـ AI لسه مش متظبط من ناحية صاحب الموقع',
+      config: 'الـ AI لسه مش متظبط من ناحية صاحب الموقع',
+      origin: 'الـ AI مش بيشتغل من الرابط ده',
+      rate: 'رسايل كتير ورا بعض. استنى دقيقة وجرب تاني',
+      too_long: 'المحادثة طولت أوي. ابدأ محادثة جديدة من ➕ فوق',
+      anthropic: 'الـ AI رجّع خطأ ({code})',
+      provider: 'الـ AI رجّع خطأ ({code})',
+      other: 'حصلت مشكلة ({code})',
     },
   },
   en: {
@@ -55,21 +53,20 @@ const TX = {
     stopped: '⏹️ Stopped.', stoppedDid: '⏹️ Stopped. Done before you stopped:',
     empty: 'OK 👍', doneNoText: 'Done ✅',
     tooManySteps: 'That needs a lot of steps, so I stopped here. Say "continue" if you want me to go on.',
-    fallback: '⚠️ {why}. Answering with the basic assistant.',
     halfDone: '⚠️ {why}. What was done so far is saved.',
     why: {
-      network: 'Can\'t reach the AI assistant (internet or the worker link)',
+      network: 'Can\'t reach the AI. Check your internet',
       timeout: 'The AI took too long to answer',
-      auth: 'Please sign in again',
-      forbidden: 'This account isn\'t in ALLOWED_EMAILS on the worker',
-      not_configured: 'The worker isn\'t set up yet: ALLOWED_EMAILS is empty',
-      config: 'The worker isn\'t set up yet: {msg}',
-      origin: 'This site isn\'t in ALLOWED_ORIGINS on the worker',
-      rate: 'Too many messages in a row, wait a minute',
-      too_long: 'This chat got too long; clear it and start again',
-      anthropic: 'The AI returned an error: {msg}',
-      provider: 'The AI returned an error: {msg}',
-      other: 'Something went wrong: {msg}',
+      auth: 'Please log out and sign in again',
+      forbidden: 'This account isn\'t allowed to use the AI',
+      not_configured: 'The AI isn\'t set up yet by the site\'s owner',
+      config: 'The AI isn\'t set up yet by the site\'s owner',
+      origin: 'The AI doesn\'t work from this address',
+      rate: 'Too many messages in a row. Wait a minute and try again',
+      too_long: 'This chat got too long. Start a new one with ➕ at the top',
+      anthropic: 'The AI returned an error ({code})',
+      provider: 'The AI returned an error ({code})',
+      other: 'Something went wrong ({code})',
     },
   },
 };
@@ -89,9 +86,8 @@ export const claudeReady = () => !!(settings.assistant?.claude && workerUrl() &&
 // ══════════════════════════════════════════════════════
 //  CONVERSATION
 // ══════════════════════════════════════════════════════
-let convo = [];          // Messages API history, replayed exactly as sent and received
+let convo = [];          // the chat as the AI sees it: messages, tool calls and their results
 let ids = newIds();      // short refs (t12, s3, e2) ↔ Firestore ids, stable for the chat
-let lastAt = 0;
 let carry = '';          // recap of a chat that was restarted for length
 let note = '';           // something to tell Claude with the next message (e.g. "undo pressed")
 
@@ -117,7 +113,9 @@ export function getChatState() {
   return { convo, carry, ids: { toRef: [...ids.toRef], toId: [...ids.toId], n: ids.n } };
 }
 export function setChatState(st) {
-  convo = Array.isArray(st?.convo) ? st.convo : [];
+  convo = Array.isArray(st?.convo) ? st.convo.filter(m => m && Array.isArray(m.content) && m.content.length) : [];
+  // A chat saved in the middle of an answer: drop the unfinished end, or the AI can't continue it
+  while (convo.length && (convo.at(-1).role === 'user' || convo.at(-1).content.some(b => b.type === 'tool_use'))) convo.pop();
   carry = st?.carry || ''; note = '';
   ids = newIds();
   if (st?.ids) { ids.toRef = new Map(st.ids.toRef || []); ids.toId = new Map(st.ids.toId || []); ids.n = { t: 0, s: 0, e: 0, ...(st.ids.n || {}) }; }
@@ -141,41 +139,43 @@ function compact() {
  */
 export async function claudeTurn(text, ui, files = []) {
   const L = ui.lang || lang();
-  if (convo.length && Date.now() - lastAt > IDLE_RESET_MS) resetClaude();
   if (convo.length > MAX_MESSAGES || JSON.stringify(convo).length > MAX_CHARS) compact();
-  const base = convo.length;
+  // This turn only ever touches its own chat: another one may be opened while it's still answering
+  const chat = convo;
+  const base = chat.length;
   const extra = [];
   if (carry) extra.push({ type: 'text', text: carry });
   if (note) extra.push({ type: 'text', text: `<app_note>${note}</app_note>` });
   const fileBlocks = toContent(files);
   const said = text || (files.length ? '(Look at the attached file(s).)' : '');
-  convo.push({ role: 'user', content: [...extra, { type: 'text', text: appState() }, ...fileBlocks, { type: 'text', text: said }] });
+  chat.push({ role: 'user', content: [...extra, { type: 'text', text: appState() }, ...fileBlocks, { type: 'text', text: said }] });
   const undo = [];
   let ran = 0;
   made = [];
   stopped = false;
   // Big job → the worker uses a stronger model. Follow-ups like "يلا" / "كلو" keep it on while files are in this chat.
   const bigWords = /pdf|بي ?دي ?اف|ملف|ملخص|شيت|study ?pack|summary|sheet|mock|exam|امتحان|quiz|rules|قواعد|شرح|explain|lecture|محاضر/i;
-  const hasFiles = convo.some(m => Array.isArray(m.content) && m.content.some(b => (b.type === 'text' && /^(<file |\[an image the user sent)/.test(b.text || '')) || b.type === 'image'));
+  const hasFiles = chat.some(m => Array.isArray(m.content) && m.content.some(b => (b.type === 'text' && /^(<file |\[an image the user sent)/.test(b.text || '')) || b.type === 'image'));
   deep = files.length > 0 || bigWords.test(text) || (hasFiles && text.length < 40);
   const stopTyping = ui.typing();
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const res = await callWorker(convo);
-      carry = ''; note = '';
+      const res = await callWorker(forSending(chat));
+      if (convo === chat) { carry = ''; note = ''; }
       const content = Array.isArray(res.content) ? res.content : [];
       if (res.stop_reason === 'refusal') {
-        convo.length = base;           // drop the declined turn (a trailing cut keeps the history valid)
+        chat.length = base;            // drop the declined turn (a trailing cut keeps the history valid)
         ui.reply(esc(claudeText(L, 'refused')), undoButtons(undo, L));
         return { ok: true };
       }
       const calls = content.filter(b => b.type === 'tool_use');
       // Cut off mid tool call: drop the unfinished call so no tool_use is left without a result
-      convo.push({ role: 'assistant', content: res.stop_reason === 'max_tokens' ? content.filter(b => b.type !== 'tool_use') : content });
+      const kept = res.stop_reason === 'max_tokens' ? content.filter(b => b.type !== 'tool_use') : content;
+      chat.push({ role: 'assistant', content: kept.length ? kept : [{ type: 'text', text: '…' }] });      // never an empty message
       if (res.stop_reason === 'tool_use' && calls.length) {
         const results = [];
         for (const c of calls) { if (stopped) throw new ClaudeError('stopped', 'stopped'); results.push(await runTool(c, undo)); ran++; }
-        convo.push({ role: 'user', content: results });
+        chat.push({ role: 'user', content: results });
         continue;
       }
       let out = content.filter(b => b.type === 'text').map(b => b.text).join('\n\n').trim();
@@ -183,15 +183,16 @@ export async function claudeTurn(text, ui, files = []) {
       ui.reply((out ? md(out) : esc(claudeText(L, ran ? 'doneNoText' : 'empty'))) + pdfLinks(), undoButtons(undo, L));
       return { ok: true };
     }
-    ui.reply(esc(claudeText(L, 'tooManySteps')), undoButtons(undo, L));
+    chat.push({ role: 'assistant', content: [{ type: 'text', text: claudeText(L, 'tooManySteps') }] });
+    ui.reply(esc(claudeText(L, 'tooManySteps')) + pdfLinks(), undoButtons(undo, L));
     return { ok: true };
   } catch (error) {
-    convo.length = base;               // forget the unfinished turn
+    chat.length = base;                // forget the unfinished turn
     if (error?.kind === 'stopped') {
       ui.reply(esc(claudeText(L, ran ? 'stoppedDid' : 'stopped')) + pdfLinks(), undoButtons(undo, L));
       return { ok: true, stopped: true };
     }
-    if (error?.kind === 'too_long') resetClaude();
+    if (error?.kind === 'too_long' && convo === chat) resetClaude();
     if (ran) {                         // things already changed: don't run it again with the basic assistant
       ui.reply(esc(claudeText(L, 'halfDone', { why: whyText(error, L) })) + pdfLinks(), undoButtons(undo, L));
       return { ok: true };
@@ -199,20 +200,26 @@ export async function claudeTurn(text, ui, files = []) {
     return { ok: false, error };
   } finally {
     stopTyping();
-    lastAt = Date.now();
     // Pictures are big: after this turn, keep only a note that one was sent
-    if (convo[base]) convo[base].content = convo[base].content.map(b => b.type === 'image' ? { type: 'text', text: '[an image the user sent earlier]' } : b);
+    if (chat[base]) chat[base].content = chat[base].content.map(b => b.type === 'image' ? { type: 'text', text: '[an image the user sent earlier]' } : b);
     // A PDF's full text is big too: keep its title and a short start
-    for (const m of convo.slice(base)) for (const b of m.content) {
+    for (const m of chat.slice(base)) for (const b of m.content) {
       if (b.type === 'tool_use' && b.name === 'make_pdf' && b.input?.content?.length > 1500) b.input = { ...b.input, content: b.input.content.slice(0, 1200) + '\n…[rest of the PDF text omitted]' };
     }
   }
 }
 
+/** Old messages carry the app's state from when they were sent. Only the newest one is
+ *  true, so the older copies are left out: quicker answers and no mixed-up tasks. */
+function forSending(chat) {
+  const isState = b => b.type === 'text' && b.text.startsWith('<app_state>');
+  const last = chat.findLastIndex(m => m.role === 'user' && m.content.some(isState));
+  return chat.map((m, i) => (m.role === 'user' && i !== last && m.content.some(isState) ? { ...m, content: m.content.filter(b => !isState(b)) } : m));
+}
+
 export function whyText(e, L = lang()) {
   const W = TX[L === 'ar' ? 'ar' : 'en'].why;
-  const msg = clip(e?.message || '', 200);
-  return fill(W[e?.kind] || W.other, { msg });
+  return fill(W[e?.kind] || W.other, { code: e?.status || e?.kind || '?' });
 }
 
 function undoButtons(undo, L) {
@@ -230,9 +237,12 @@ class ClaudeError extends Error {
 }
 
 let current = null, stopped = false;  // the request in flight, and whether the user pressed Stop
+let wake = null;                      // ends a pause early
 /** The Stop button: cancel the answer being written. */
-export function stopClaude() { stopped = true; current?.abort(); }
+export function stopClaude() { stopped = true; current?.abort(); wake?.(); }
 export const wasStopped = () => stopped;
+/** A short wait between tries that Stop can cut short. */
+export const pauseTurn = ms => new Promise(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); wake = null; r(); } wake = done; });
 let deep = false;                    // this turn is a big job (files / PDF / study material)
 async function callWorker(messages, retried = false) {
   const url = workerUrl();
@@ -328,6 +338,7 @@ function appState() {
     `streak rule: a day counts with ${S.minTasks} task(s) done or ${S.minMinutes} min studied`,
     `timer: ${timerText()} · focus ${P.focus} min, short break ${P.shortBreak}, long break ${P.longBreak} every ${P.longEvery} sessions`,
     `studied: today ${minutesOn(today)} min (daily goal ${P.dailyGoalHours} h) · this week ${minutesInDays(week)} min`,
+    remindersText() ? `reminders set: ${clip(remindersText(), 400)}` : '',
     `subjects: ${subjects.join(' · ') || 'none'}`,
     `your name: ${String(settings.assistant?.name || '').trim() ? clip(settings.assistant.name, 40) : 'none yet (the user may give you one)'}`,
     `memory (things the user told you to remember, from any chat): ${memList().length ? '\n' + memList().map((m, i) => `m${i + 1} ${clip(m.text, 300)} (saved ${m.at || '?'})`).join('\n') : 'empty'}`,
@@ -351,7 +362,7 @@ const skillsList = () => (Array.isArray(settings.assistant?.skills) ? settings.a
 async function saveSkills(list) {
   const next = JSON.parse(JSON.stringify(settings));
   next.assistant.skills = list;
-  await saveSettings(next);        // an empty list falls back to the default, which is empty too
+  await saveSettings(next);
 }
 // Memory: facts the user asked the assistant to remember, kept in settings (synced to every device, every chat)
 const memList = () => (Array.isArray(settings.assistant?.memory) ? settings.assistant.memory : []).filter(m => m && m.text);
@@ -429,7 +440,7 @@ function openTab(tab) {
   else if (tab === 'guide') $('guide-btn')?.click();
   else document.querySelector(`.tab-btn[data-tab="${tab}"]`)?.click();
 }
-const currentTheme = () => document.documentElement.dataset.theme || localStorage.getItem('wq_theme') || 'eclipse';
+const currentTheme = () => document.documentElement.dataset.theme || lsGet('wq_theme') || 'eclipse';
 const applyTheme = id => document.querySelector(`.theme-option[data-theme="${id}"]`)?.click();
 const THEMES = ['eclipse', 'swamp', 'aurora', 'academia', 'abyss', 'apothecary', 'cyberpunk', 'mono', 'ember', 'ocean', 'rose', 'matrix'];
 const PAGES = ['schedule', 'study', 'stats', 'weekly', 'partner', 'settings', 'guide'];
@@ -522,6 +533,7 @@ const TOOLS = {
       const snap = {
         name: t.name, dateKey: toISODate(t.dateKey), startTime: t.startTime || null, endTime: t.endTime || null,
         priority: t.priority || 'medium', categoryId: t.categoryId || null, notes: t.notes || null,
+        study: !!t.study, studyOrigin: !!t.studyOrigin, focusMinutes: t.focusMinutes || 0,
       };
       const links = (t.attachments || []).filter(x => x.kind === 'link');
       files += (t.attachments || []).length - links.length;
@@ -573,11 +585,11 @@ const TOOLS = {
       return `Renamed "${old}" to "${name}".`;
     }
     if (a.action === 'delete') {
-      const ref = refOf('s', s.id), name = s.name;
+      const ref = refOf('s', s.id), name = s.name, color = s.color;
       const linked = (store.tasks || []).filter(t => t.categoryId === s.id).map(t => t.id);
       await store.api.deleteSubject(s.id);
       undo.push(async () => {
-        const id = await store.api.addSubject(name);
+        const id = await store.api.addSubject(name, color);
         for (const tid of linked) if (findTask(tid)) await store.api.updateTask(tid, { categoryId: id });
         repoint(ref, 's', id);
       });
@@ -677,27 +689,38 @@ const TOOLS = {
   },
 
   async update_settings(a, undo) {
-    const before = JSON.parse(JSON.stringify(settings));
-    const next = JSON.parse(JSON.stringify(settings));
+    const changes = [];                // [section or null, key, new value]
     const done = [];
-    if (a.focus_minutes !== undefined) { next.pomodoro.focus = Math.round(intIn(a.focus_minutes, 1, 180, 'focus_minutes')); done.push(`focus ${next.pomodoro.focus} min`); }
-    if (a.short_break_minutes !== undefined) { next.pomodoro.shortBreak = Math.round(intIn(a.short_break_minutes, 1, 60, 'short_break_minutes')); done.push(`short break ${next.pomodoro.shortBreak} min`); }
-    if (a.long_break_minutes !== undefined) { next.pomodoro.longBreak = Math.round(intIn(a.long_break_minutes, 1, 120, 'long_break_minutes')); done.push(`long break ${next.pomodoro.longBreak} min`); }
-    if (a.daily_goal_hours !== undefined) { next.pomodoro.dailyGoalHours = Math.round(intIn(a.daily_goal_hours, 0, 16, 'daily_goal_hours') * 10) / 10; done.push(`daily goal ${next.pomodoro.dailyGoalHours} h`); }
+    const num = (key, field, lo, hi, step, text) => {
+      if (a[field] === undefined) return;
+      const v = Math.round(intIn(a[field], lo, hi, field) / step) * step;
+      changes.push(['pomodoro', key, +v.toFixed(1)]); done.push(text.replace('#', +v.toFixed(1)));
+    };
+    num('focus', 'focus_minutes', 1, 180, 1, 'focus # min');
+    num('shortBreak', 'short_break_minutes', 1, 60, 1, 'short break # min');
+    num('longBreak', 'long_break_minutes', 1, 120, 1, 'long break # min');
+    num('dailyGoalHours', 'daily_goal_hours', 0, 16, 0.5, 'daily goal # h');
     if (a.week_start !== undefined) {
       const v = { saturday: 6, sunday: 0, monday: 1 }[a.week_start];
       if (v === undefined) throw new ToolError('week_start must be saturday, sunday or monday');
-      next.weekStart = v; done.push(`week starts on ${a.week_start}`);
+      changes.push([null, 'weekStart', v]); done.push(`week starts on ${a.week_start}`);
     }
     if (a.default_view !== undefined) {
       if (!['table', 'week', 'timetable'].includes(a.default_view)) throw new ToolError('default_view must be table, week or timetable');
-      next.defaultView = a.default_view; done.push(`default view ${a.default_view}`);
+      changes.push([null, 'defaultView', a.default_view]); done.push(`default view ${a.default_view}`);
     }
     if (a.theme !== undefined && !THEMES.includes(a.theme)) throw new ToolError(`theme must be one of ${THEMES.join(', ')}`);
     if (a.language !== undefined && !['ar', 'en'].includes(a.language)) throw new ToolError('language must be ar or en');
-    if (done.length) {
-      await saveSettings(next);
-      undo.push(() => saveSettings({ ...before, language: settings.language }));
+    if (changes.length) {
+      const put = list => {
+        const next = JSON.parse(JSON.stringify(settings));
+        for (const [sec, key, v] of list) (sec ? next[sec] : next)[key] = v;
+        return saveSettings(next);
+      };
+      // Undo puts back only these values, not everything saved since
+      const old = changes.map(([sec, key]) => [sec, key, (sec ? settings[sec] : settings)[key]]);
+      await put(changes);
+      undo.push(() => put(old));
     }
     if (a.theme !== undefined && a.theme !== currentTheme()) {
       const old = currentTheme();
@@ -715,11 +738,11 @@ const TOOLS = {
   },
 
   async manage_skill(a, undo) {
-    const list = skillsList();
-    const before = JSON.parse(JSON.stringify(list));
+    const list = skillsList().slice();
     const key = nrm(a.name || '');
     const i = list.findIndex(k => nrm(k.name) === key || (a.skill_id && `k${list.indexOf(k) + 1}` === String(a.skill_id).toLowerCase()));
-    let msg;
+    const prev = i >= 0 ? list[i] : null;          // for Undo
+    let msg, saved = null;
     if (a.action === 'delete') {
       if (i < 0) throw new ToolError('No saved command with that name.');
       msg = `Deleted the saved command "${list[i].name}".`;
@@ -729,7 +752,7 @@ const TOOLS = {
       const triggers = (Array.isArray(a.triggers) ? a.triggers : [a.triggers]).map(t => String(t || '').trim().slice(0, 80)).filter(Boolean).slice(0, 6);
       const steps = String(a.instructions || '').trim().slice(0, 1500);
       if (!name || !triggers.length || !steps) throw new ToolError('save needs name, triggers and instructions.');
-      const k = { name, triggers, steps };
+      const k = saved = { name, triggers, steps };
       if (i >= 0) { list[i] = k; msg = `Updated the saved command "${name}".`; }
       else {
         if (list.length >= 30) throw new ToolError('There are already 30 saved commands; delete one first.');
@@ -737,7 +760,13 @@ const TOOLS = {
       }
     } else throw new ToolError('action must be save or delete');
     await saveSkills(list);
-    undo.push(() => saveSkills(before));
+    // Undo only this command, so ones saved later stay
+    undo.push(() => {
+      const now = skillsList().slice(), at = saved ? now.findIndex(x => nrm(x.name) === nrm(saved.name)) : -1;
+      if (at >= 0) now.splice(at, 1, ...(prev ? [prev] : []));
+      else if (prev && !now.some(x => nrm(x.name) === nrm(prev.name))) now.push(prev);
+      return saveSkills(now);
+    });
     return msg;
   },
 
@@ -753,29 +782,43 @@ const TOOLS = {
   },
 
   async remember(a, undo) {
-    const list = memList();
-    const before = JSON.parse(JSON.stringify(list));
+    const list = memList().slice();
+    let gone = null, added = null;                 // for Undo
     const idx = a.memory_id ? Number(String(a.memory_id).replace(/\D/g, '')) - 1 : -1;
     let msg;
     if (a.action === 'forget') {
       let i = idx >= 0 && idx < list.length ? idx : list.findIndex(m => nrm(m.text).includes(nrm(a.text || '')) && a.text);
       if (i < 0) throw new ToolError('Nothing like that is in memory.');
       msg = `Forgot: ${list[i].text}`;
-      list.splice(i, 1);
+      [gone] = list.splice(i, 1);
     } else if (a.action === 'save') {
       const text = String(a.text || '').trim().slice(0, 300);
       if (!text) throw new ToolError('save needs text');
       const item = { text, at: new Date().toLocaleDateString('en-CA') };
-      if (idx >= 0 && idx < list.length) { list[idx] = item; msg = `Updated memory: ${text}`; }
+      if (idx >= 0 && idx < list.length) { gone = list[idx]; list[idx] = item; msg = `Updated memory: ${text}`; }
       else {
         if (list.some(m => nrm(m.text) === nrm(text))) return 'Already in memory.';
         if (list.length >= 80) list.shift();          // keep the newest 80
         list.push(item); msg = `Remembered: ${text}`;
       }
+      added = item;
     } else throw new ToolError('action must be save or forget');
     await saveMem(list);
-    undo.push(() => saveMem(before));
+    // Undo only this fact, so things remembered later stay
+    undo.push(() => {
+      const now = memList().slice(), at = added ? now.findIndex(m => m.text === added.text) : -1;
+      if (at >= 0) now.splice(at, 1, ...(gone ? [gone] : []));
+      else if (gone) now.push(gone);
+      return saveMem(now);
+    });
     return msg;
+  },
+
+  set_reminder(a, undo) {
+    const min = intIn(a.minutes, 1, 1440, 'minutes');
+    const r = quietReminder(min, String(a.text ?? '').replace(/[<>]/g, '').trim());
+    undo.push(() => cancelReminder(r.id));
+    return `Reminder set for ${r.time}. It only rings while the site is open in a tab, so mention that.`;
   },
 
   async make_pdf(a) {
@@ -790,6 +833,8 @@ const TOOLS = {
   },
 
   open_page(a) {
+    // On a phone the chat covers the page, so step aside to show it
+    if (window.innerWidth <= 768) setTimeout(() => $('ai-close')?.click(), 400);
     if (a.task_id) { const t = taskOrThrow(a.task_id); store.api.openEditTask(t); return `Opened the task ${t.name}.`; }
     if (a.date) { const d = ymd(a.date, 'date'); store.api.showDay(d); return `Showing ${d} in the schedule.`; }
     if (!PAGES.includes(a.page)) throw new ToolError(`page must be one of ${PAGES.join(', ')}`);
@@ -803,6 +848,7 @@ async function runTool(block, undo) {
   try {
     const fn = TOOLS[block.name];
     if (!fn) throw new ToolError(`Unknown tool ${block.name}`);
+    if (block._cut) throw new ToolError('This call was cut off because it was too long, so nothing was done. Send it again shorter (for a PDF: about two thirds of the length, or split it into two PDFs).');
     const out = await fn(block.input && typeof block.input === 'object' ? block.input : {}, undo);
     content = typeof out === 'string' ? out : JSON.stringify(out);
   } catch (e) {
@@ -820,22 +866,52 @@ async function runTool(block, undo) {
 // ══════════════════════════════════════════════════════
 function inline(s) {
   return s
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])[*_](?![\s*_])(.+?)[*_](?=$|[\s).,!?،؟:;])/g, '$1<i>$2</i>')
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
 }
 
 export function md(src) {
+  // Code and math are put aside first, so the rest of the formatting can't touch them
+  const kept = [];
+  const keep = html => `\uE000${kept.push(html) - 1}\uE001`;
+  const code = (cls, t) => `<${cls} dir="ltr">${esc(t)}</${cls}>`;
+  const math = (tex, big) => keep(`<span class="ai-math${big ? ' ai-math-big' : ''}" dir="ltr">${esc(tex.trim())}</span>`);
+  const text = String(src ?? '').replace(/[\r\uE000\uE001]/g, '')
+    .replace(/^[ \t]*```[^\n`]*\n([\s\S]*?)(?:\n[ \t]*```[ \t]*$|$(?![\s\S]))/gm, (_, c) => keep(code('pre', c)))
+    .replace(/`([^`\n]+)`/g, (_, c) => keep(code('code', c)))
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => math(t, true))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => math(t, true))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => math(t, false))
+    .replace(/(^|[^\\$\w])\$([^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\w$])/g, (_, pre, t) => pre + math(t, false));
+
   const out = [];
-  let list = null;                     // 'ul' | 'ol'
-  const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
-  for (const raw of esc(src).split('\n')) {
+  let list = null, table = null;       // 'ul' | 'ol'; rows of a table being read
+  const close = () => {
+    if (list) { out.push(`</${list}>`); list = null; }
+    if (table) {
+      const row = (cells, tag) => `<tr>${cells.map(c => `<${tag} dir="auto">${inline(c)}</${tag}>`).join('')}</tr>`;
+      out.push(`<div class="ai-table"><table>${table.map((r, i) => row(r, i === 0 && table.headed ? 'th' : 'td')).join('')}</table></div>`);
+      table = null;
+    }
+  };
+  for (const raw of esc(text).split('\n')) {
+    if (/^\s*\|.*\|\s*$/.test(raw)) {
+      const cells = raw.trim().slice(1, -1).split('|').map(c => c.trim());
+      if (!table) { close(); table = []; }
+      if (cells.every(c => /^:?-{2,}:?$/.test(c))) table.headed = table.length === 1; else table.push(cells);
+      continue;
+    }
     const bullet = /^\s*[-*•]\s+(.*)$/.exec(raw);
     const num = !bullet && /^\s*\d+[.)]\s+(.*)$/.exec(raw);
     if (bullet || num) {
       const kind = bullet ? 'ul' : 'ol';
-      if (list !== kind) { close(); out.push(`<${kind}>`); list = kind; }
+      if (list !== kind) {
+        close();
+        // A numbered list that was interrupted goes on from its own number
+        const from = num ? parseInt(raw.trim(), 10) : 1;
+        out.push(from > 1 ? `<ol start="${from}">` : `<${kind}>`); list = kind;
+      }
       out.push(`<li>${inline((bullet || num)[1])}</li>`);
       continue;
     }
@@ -844,5 +920,8 @@ export function md(src) {
     out.push((head ? `<b>${inline(head[1])}</b>` : inline(raw)) + '<br>');
   }
   close();
-  return out.join('').replace(/(<br>)+(<(?:ul|ol)>)/g, '$2').replace(/(<br>){3,}/g, '<br><br>').replace(/(<br>)+$/, '');
+  return out.join('')
+    .replace(/(<br>)+(<(?:ul|ol|div)\b)/g, '$2').replace(/(<br>){3,}/g, '<br><br>').replace(/(<br>)+$/, '')
+    .replace(/\uE000(\d+)\uE001/g, (_, i) => kept[+i])
+    .replace(/<\/pre><br>/g, '</pre>');
 }

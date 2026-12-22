@@ -8,24 +8,24 @@ import {
   onAuthStateChanged, updateProfile, sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  doc, collection, getDoc, getDocs, setDoc, addDoc, deleteDoc,
+  doc, collection, getDoc, setDoc, deleteDoc,
   updateDoc, onSnapshot, serverTimestamp, deleteField,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { store, on, emit } from './store.js';
+import { store, on, emit, lsGet, lsSet, saved } from './store.js';
 import { t, locale, dayNamesShort, applyStaticTranslations, getLang, setLang } from './i18n.js';
 import {
-  settings, applySettingsFromProfile, saveSettings, xpFor, taskXP, starsFor, calcLevel, levelsList,
+  settings, applySettingsFromProfile, saveSettings, newAccountSettings, clearSettings, xpFor, taskXP, starsFor, calcLevel, levelsList,
   openSettingsModal, setupSettingsModal,
 } from './settings.js';
 import { toISODate, addDays, todayISO, parseISODate, weekStartDate, weekDays, startOfWeek, getWeekKeyForDate } from './dates.js';
 import { startStudyData, stopStudyData, initStudyUI, stopStudyUI, renderStudyTab, startFocusForTask, examBoost, minutesOn } from './study.js';
-import { initStats, renderStatsTab } from './stats.js';
-import { startPartner, stopPartner, initPartnerUI, renderPartnerView } from './partner.js';
+import { initStats, renderStatsTab, resetStats } from './stats.js';
+import { startPartner, stopPartner, initPartnerUI, renderPartnerView, partnerNewDay } from './partner.js';
 import { requestNotifPermission, startReminderLoop, stopReminderLoop } from './notify.js';
 import { initGuide, maybeShowGuide } from './guide.js';
 import { initAssistant, startAssistant, stopAssistant } from './assistant.js';
-import { initAdmin, isBanned, watchMyRole, stopRoleWatch } from './admin.js';
-import { uploadFile, openAttachment, deleteFilesOf, kindIcon, fmtSize, cleanUrl } from './attachments.js';
+import { initAdmin, stopAdmin, openAdmin, isBanned, watchMyRole, stopRoleWatch } from './admin.js';
+import { uploadFile, openAttachment, showBlob, canView, deleteFilesOf, kindIcon, fmtSize, cleanUrl } from './attachments.js';
 
 // ══════════════════════════════════════════════════════
 //  BADGES
@@ -57,16 +57,21 @@ let userProfile        = null;
 let allTasks           = [];
 let categories         = [];
 let tasksUnsub         = null;
+let categoriesUnsub    = null;
 let profileUnsub       = null;
-let weeklyNotes        = { benefits:[], negative:[], improvements:[] };
+const emptyNotes       = () => ({ benefits: [], negative: [], improvements: [] });
+const noFilters        = () => ({ priority: 'all', category: 'all', status: 'all' });
+let weeklyNotes        = emptyNotes();
+let notesWeek          = null;      // the week `weeklyNotes` was loaded for; null = not loaded
 let currentWeekOffset  = 0;
 let weeklyItemSection  = null;
 let editingTaskId      = null;
-let filterState        = { priority: 'all', category: 'all', status: 'all' };
+let filterState        = noFilters();
 let selectedDateKey    = null;
 // "cards" was replaced by the week grid
 const normView = v => (v === 'cards' ? 'week' : ['table', 'timetable', 'week'].includes(v) ? v : 'table');
-let currentScheduleView = normView(localStorage.getItem('wq_schedule_view') || settings.defaultView);
+let currentScheduleView = normView(lsGet('wq_schedule_view') || settings.defaultView);
+let lastDefaultView     = settings.defaultView;
 
 // Expose live state to the other modules
 Object.defineProperties(store, {
@@ -88,41 +93,29 @@ store.api = {
       dateKey, weekKey: getWeekKeyForDate(dateKey), attachments: [], done: false, createdAt: serverTimestamp(),
     };
     if (fields.study) { payload.study = true; if (fields.studyOrigin) payload.studyOrigin = true; }
-    const ref = await addDoc(collection(db, 'users', currentUser.uid, 'tasks'), payload);
-    if (!allTasks.some(tk => tk.id === ref.id)) allTasks.push({ id: ref.id, ...payload });
-    renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); emit('tasks');
-    return ref.id;
+    if (fields.focusMinutes) payload.focusMinutes = fields.focusMinutes;
+    return addTask(payload);
   },
   async updateTask(id, patch) {
     const p = { ...patch };
     if (p.dateKey) { p.dateKey = toISODate(p.dateKey); p.weekKey = getWeekKeyForDate(p.dateKey); }
-    await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', id), p);
+    await saved(updateDoc(doc(db, 'users', currentUser.uid, 'tasks', id), p));
     const local = allTasks.find(tk => tk.id === id);
     if (local) Object.assign(local, p);
     renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); emit('tasks');
   },
   toggleTask: task => toggleTask(task),
   deleteTask: id => deleteTask(id, { ask: false }),
-  async addSubject(name) {
-    const color = SUBJECT_COLORS[categories.length % SUBJECT_COLORS.length];
-    const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color, weeklyTarget: 0 });
-    categories.push({ id: ref.id, name, color, weeklyTarget: 0 });
-    renderCategorySelects(); emit('categories');
-    setDoc(doc(db, 'users', currentUser.uid), { categoriesCount: categories.length }, { merge: true }).catch(() => {});
-    return ref.id;
+  async addSubject(name, color = SUBJECT_COLORS[categories.length % SUBJECT_COLORS.length]) {
+    return (await createSubject(name, color)).id;
   },
   async deleteSubject(id) {
     await deleteDoc(doc(db, 'users', currentUser.uid, 'categories', id));
-    categories = categories.filter(c => c.id !== id);
-    renderCategorySelects(); renderCategoryManager(); renderActiveScheduleView();
-    emit('categories');
+    setCategories(categories.filter(c => c.id !== id));
   },
   async updateSubject(id, patch) {
     await updateDoc(doc(db, 'users', currentUser.uid, 'categories', id), patch);
-    const local = categories.find(c => c.id === id);
-    if (local) Object.assign(local, patch);
-    renderCategorySelects(); renderCategoryManager(); renderActiveScheduleView();
-    emit('categories');
+    setCategories(categories.map(c => (c.id === id ? { ...c, ...patch } : c)));
   },
   showDay(iso) { document.querySelector('.tab-btn[data-tab="schedule"]')?.click(); selectDate(iso); },
   openEditTask: task => openEditTask(task),
@@ -130,10 +123,23 @@ store.api = {
 
 const $ = id => document.getElementById(id);
 
+/** Save a new task and show it at once; returns its id. */
+async function addTask(payload) {
+  const ref = doc(collection(db, 'users', currentUser.uid, 'tasks'));
+  await saved(setDoc(ref, payload));
+  if (currentUser && !allTasks.some(tk => tk.id === ref.id)) allTasks.push({ id: ref.id, ...payload });
+  renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); emit('tasks');
+  return ref.id;
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
+
+// A time range always reads start → end, also inside an Arabic (right-to-left) page
+const timeRange = (task, sep = ' → ') => `<bdi dir="ltr">${escapeHtml(task.startTime)}${task.endTime ? sep + escapeHtml(task.endTime) : ''}</bdi>`;
+const plusXP = xp => `<span class="table-xp-pill" dir="ltr">+${xp} XP</span>`;
 
 const renderStars = (count, max = 5) => '⭐'.repeat(Math.max(0, Math.min(max, count))) + '☆'.repeat(Math.max(0, max - count));
 const matchesDate = (task, iso) => !!task && toISODate(task.dateKey) === iso;
@@ -167,12 +173,14 @@ function dayXP(iso) {
 //  THEME
 // ══════════════════════════════════════════════════════
 function applyTheme(theme) {
-  if (!theme || theme === 'cosmic') theme = 'eclipse';   // Knight was removed; Eclipse is the default
+  if (![...document.querySelectorAll('.theme-option')].some(o => o.dataset.theme === theme)) theme = 'eclipse';   // default, also for a theme that was removed
   document.documentElement.dataset.theme = theme;
-  localStorage.setItem('wq_theme', theme);
+  lsSet('wq_theme', theme);
+  // The phone's status bar / the installed app's title bar follow the theme
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg-surface').trim() || '#1a0d10');
   document.querySelectorAll('.theme-option').forEach(opt => opt.classList.toggle('active', opt.dataset.theme === theme));
 }
-applyTheme(localStorage.getItem('wq_theme') || 'eclipse');
+applyTheme(lsGet('wq_theme') || 'eclipse');
 
 $('theme-toggle-btn').addEventListener('click', e => { e.stopPropagation(); $('theme-dropdown').classList.toggle('hidden'); });
 document.querySelectorAll('.theme-option').forEach(opt => opt.addEventListener('click', () => {
@@ -190,9 +198,14 @@ applyStaticTranslations();
 
 async function toggleLanguage() {
   const language = getLang() === 'ar' ? 'en' : 'ar';
-  if (currentUser) { await saveSettings({ ...settings, language }); return; } // saveSettings re-renders
+  if (currentUser) {                       // saveSettings re-renders
+    try { await saveSettings({ ...settings, language }); }
+    catch (err) { showToast(t('saveFailed', { msg: err.message }), '⚠️'); }
+    return;
+  }
   settings.language = language;
   setLang(language);
+  document.querySelectorAll('.auth-error').forEach(el => el.classList.add('hidden'));   // it was in the other language
 }
 $('auth-lang-btn').addEventListener('click', toggleLanguage);
 $('lang-btn').addEventListener('click', toggleLanguage);
@@ -236,14 +249,31 @@ $('login-btn').addEventListener('click', async () => {
   const email = $('login-email').value.trim(), pass = $('login-password').value;
   $('login-error').classList.add('hidden');
   if (!email || !pass) { showAuthError('login-error', t('fillAll')); return; }
+  const btn = $('login-btn');
+  btn.disabled = true; btn.textContent = t('loggingIn');
   try {
-    $('login-btn').textContent = t('loggingIn');
     await signInWithEmailAndPassword(auth, email, pass);
   } catch (e) {
     showAuthError('login-error', friendlyAuthError(e.code));
-  } finally { $('login-btn').textContent = t('login'); }
+  } finally { btn.disabled = false; btn.textContent = t('login'); }
 });
-$('login-password').addEventListener('keydown', e => { if (e.key === 'Enter') $('login-btn').click(); });
+
+// Enter sends the form from any of its fields
+const onEnter = (ids, fn) => ids.forEach(id => $(id).addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); fn(); }
+}));
+onEnter(['login-email'], () => ($('login-password').value ? $('login-btn').click() : $('login-password').focus()));
+onEnter(['login-password'], () => $('login-btn').click());
+onEnter(['reg-name', 'reg-email', 'reg-password'], () => $('register-btn').click());
+onEnter(['forgot-email'], () => $('forgot-btn').click());
+
+/** Empty the sign-in forms, so nothing typed there is left for the next person. */
+function clearAuthForms() {
+  ['login-email', 'login-password', 'reg-name', 'reg-email', 'reg-password', 'forgot-email'].forEach(id => { $(id).value = ''; });
+  ['login-password', 'reg-password'].forEach(id => { $(id).type = 'password'; });
+  document.querySelectorAll('.pass-toggle').forEach(b => { b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', t('showPassword')); });
+  showForm('login-form');
+}
 
 // Show / hide password (eye button inside the field)
 document.querySelectorAll('.pass-toggle').forEach(btn => {
@@ -276,7 +306,7 @@ $('register-btn').addEventListener('click', async () => {
       displayName: name, email, totalXP: 0, totalTasks: 0,
       criticalDone: 0, streak: 0, bestStreak: 0, perfectDays: 0, categoriesCount: 0,
       hasPartner: false, level: 1, createdAt: serverTimestamp(),
-      settings: { ...settings, language: getLang() },
+      settings: newAccountSettings(getLang()),
     });
   })();
   try {
@@ -300,11 +330,20 @@ function kickedOut() {
   showAuthError('login-error', t('accountBanned'));
 }
 
+/** Signed out: stop every listener and leave nothing of this person on screen or in memory. */
 function teardown() {
-  if (tasksUnsub) { tasksUnsub(); tasksUnsub = null; }
-  if (profileUnsub) { profileUnsub(); profileUnsub = null; }
-  stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop(); stopAssistant(); stopRoleWatch();
+  tasksUnsub?.(); categoriesUnsub?.(); profileUnsub?.();
+  tasksUnsub = categoriesUnsub = profileUnsub = null;
+  stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop(); stopAssistant(); stopRoleWatch(); stopAdmin(); resetStats();
   allTasks = []; categories = []; userProfile = null;
+  store.tasksReady = false;
+  weeklyRenderToken++; weeklyNotes = emptyNotes(); notesWeek = null; currentWeekOffset = 0;
+  modalSession++; editingTaskId = null; modalAtts = []; removedAtts = [];
+  clearFilters();
+  ['schedule-table-tbody', 'timetable-grid', 'untimed-list', 'week-grid', 'week-strip-container', 'benefits-list', 'negative-list', 'improvements-list', 'category-list-manage']
+    .forEach(id => { $(id).innerHTML = ''; });
+  clearSettings();
+  showTab('schedule');       // the next person starts on My Tasks, not on the page left open
 }
 
 onAuthStateChanged(auth, async user => {
@@ -313,10 +352,12 @@ onAuthStateChanged(auth, async user => {
     if (auth.currentUser !== user) return;   // signed out meanwhile
     // A kicked account is signed straight back out
     if (await isBanned(user)) { kickedOut(); return; }
+    if (auth.currentUser !== user) return;
     currentUser = user;
+    clearAuthForms();
     $('auth-overlay').classList.add('hidden');
     $('app').classList.remove('hidden');
-    await initApp();
+    try { await initApp(); } catch (e) { console.error('start', e); showToast(t('syncError', { msg: e.message }), '⚠️'); }
   } else {
     currentUser = null;
     teardown();
@@ -334,18 +375,31 @@ onAuthStateChanged(auth, async user => {
 let appWired = false;
 
 async function initApp() {
-  selectedDateKey = todayISO();
-  const uref = doc(db, 'users', currentUser.uid);
-  const snap = await getDoc(uref);
-  userProfile = snap.exists() ? snap.data() : {};
-  if (!snap.exists()) {
-    // An account whose profile was never written: create it so later updates work
-    const base = { displayName: currentUser.displayName || '', email: currentUser.email || '', totalXP: 0, totalTasks: 0, createdAt: serverTimestamp() };
-    await setDoc(uref, base, { merge: true }).catch(e => console.error('profile create', e));
-    userProfile = { ...base };
+  const me = currentUser;
+  const gone = () => currentUser !== me;      // signed out while something was loading
+  selectedDateKey = lastDay = todayISO();
+  const uref = doc(db, 'users', me.uid);
+  userProfile = {};
+  try {
+    const snap = await getDoc(uref);
+    if (gone()) return;
+    if (snap.exists()) userProfile = snap.data();
+    else {
+      // An account whose profile was never written: create it so later updates work
+      const base = { displayName: me.displayName || '', email: me.email || '', totalXP: 0, totalTasks: 0, createdAt: serverTimestamp() };
+      await saved(setDoc(uref, base, { merge: true })).catch(e => console.error('profile create', e));
+      if (gone()) return;
+      userProfile = { ...base };
+    }
+  } catch (e) {
+    // No internet yet: start anyway, the live listeners fill everything in when it's back
+    if (gone()) return;
+    console.error('profile', e);
+    showToast(t('offlineStart'), '📡');
   }
   applySettingsFromProfile(userProfile);
-  currentScheduleView = normView(localStorage.getItem('wq_schedule_view') || settings.defaultView);
+  currentScheduleView = normView(lsGet('wq_schedule_view') || settings.defaultView);
+  lastDefaultView = settings.defaultView;
 
   renderIdentity();
 
@@ -369,7 +423,8 @@ async function initApp() {
   }
 
   const run = (name, fn) => { try { fn(); } catch (e) { console.error(`start ${name}`, e); } };
-  try { await loadCategories(); } catch (e) { console.error('categories', e); }
+  await watchCategories();
+  if (gone()) return;
   run('tasks', loadTasks);
   run('profile', watchProfile);
   run('study', () => startStudyData(showToast));
@@ -387,21 +442,16 @@ async function initApp() {
 
 // Keep profile + settings in sync across devices
 function watchProfile() {
-  if (profileUnsub) profileUnsub();
-  let lastSettings = JSON.stringify(settings);
+  profileUnsub?.();
   profileUnsub = onSnapshot(doc(db, 'users', currentUser.uid), snap => {
     if (!snap.exists()) return;
     userProfile = snap.data();
-    const incoming = JSON.stringify(userProfile.settings || null);
-    if (userProfile.settings && incoming !== lastSettings) {
-      applySettingsFromProfile(userProfile);
-      lastSettings = JSON.stringify(settings);
-      emit('settings');
-    }
+    // Redraw everything only when a setting really changed, not on every XP point
+    if (userProfile.settings && applySettingsFromProfile(userProfile)) emit('settings');
     renderIdentity();
     updateHeaderStats();
     renderPartnerView();
-  });
+  }, err => console.error('profile', err.code || err));   // refused when the account is kicked: the role watcher signs out
 }
 
 // Name shown in the header. The Firestore profile wins: right after sign-up the
@@ -419,7 +469,7 @@ function renderIdentity() {
   const name = displayName();
   $('user-initials').textContent = initialsOf(name);
   $('dropdown-name').textContent = name;
-  $('dropdown-email').textContent = currentUser.email;
+  $('dropdown-email').textContent = currentUser.email || '';
 }
 
 $('edit-name-btn').addEventListener('click', () => {
@@ -431,13 +481,13 @@ $('edit-name-btn').addEventListener('click', () => {
 const closeNameModal = () => $('name-modal').classList.add('hidden');
 $('close-name-modal').addEventListener('click', closeNameModal);
 $('cancel-name').addEventListener('click', closeNameModal);
-$('name-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('save-name').click(); });
+onEnter(['name-input'], () => $('save-name').click());
 $('save-name').addEventListener('click', async () => {
   const name = $('name-input').value.trim().slice(0, 40);
   if (!name) { $('name-input').focus(); return; }
   try {
     await updateProfile(currentUser, { displayName: name });
-    await setDoc(doc(db, 'users', currentUser.uid), { displayName: name }, { merge: true });
+    await saved(setDoc(doc(db, 'users', currentUser.uid), { displayName: name }, { merge: true }));
     userProfile = { ...userProfile, displayName: name };
     renderIdentity();
     closeNameModal();
@@ -449,15 +499,20 @@ $('save-name').addEventListener('click', async () => {
 
 function onSettingsChanged() {
   applyStaticTranslations();
+  // A new "default view" is shown right away (the last view used would hide it)
+  if (settings.defaultView !== lastDefaultView) {
+    lastDefaultView = settings.defaultView;
+    currentScheduleView = normView(settings.defaultView);
+    lsSet('wq_schedule_view', currentScheduleView);
+  }
   renderPriorityOptions();
   renderCategorySelects();
   renderActiveScheduleView();
   renderWeekStrip();
   updateDayStats();
   updateHeaderStats();
+  if (!$('category-modal').classList.contains('hidden')) renderCategoryManager();
   if (activeTab() === 'weekly') renderWeeklyReview();
-  renderStudyTab();
-  renderStatsTab();
 }
 
 // ══════════════════════════════════════════════════════
@@ -465,15 +520,16 @@ function onSettingsChanged() {
 // ══════════════════════════════════════════════════════
 const activeTab = () => document.querySelector('.tab-btn.active')?.dataset.tab;
 
+function showTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tab}-panel`));
+}
 document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-  btn.classList.add('active');
-  $(`tab-${btn.dataset.tab}-panel`).classList.add('active');
   const tab = btn.dataset.tab;
+  showTab(tab);
   if (tab === 'schedule') { renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); }
   if (tab === 'study') renderStudyTab();
-  if (tab === 'weekly') renderWeeklyReview();
+  if (tab === 'weekly') renderWeeklyReview({ reload: true });
   if (tab === 'stats') renderStatsTab();
   if (tab === 'partner') renderPartnerView();
 }));
@@ -483,12 +539,14 @@ $('user-dropdown').addEventListener('click', e => e.stopPropagation());
 document.addEventListener('click', () => $('user-dropdown').classList.add('hidden'));
 
 $('settings-btn').addEventListener('click', () => { $('user-dropdown').classList.add('hidden'); openSettingsModal(); });
+$('admin-btn').addEventListener('click', () => { $('user-dropdown').classList.add('hidden'); openAdmin(); });   // only the owner sees it
 
 $('notif-btn').addEventListener('click', async () => {
   $('user-dropdown').classList.add('hidden');
   const res = await requestNotifPermission();
   if (res === 'granted') {
-    if (!settings.notifications.enabled) await saveSettings({ ...settings, notifications: { ...settings.notifications, enabled: true } });
+    try { if (!settings.notifications.enabled) await saveSettings({ ...settings, notifications: { ...settings.notifications, enabled: true } }); }
+    catch (err) { showToast(t('saveFailed', { msg: err.message }), '⚠️'); return; }
     showToast(t('notifsOn'), '🔔');
   } else if (res === 'unsupported') showToast(t('notifsUnsupported'), '⚠️');
   else showToast(t('notifsBlocked'), '⚠️');
@@ -501,22 +559,55 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.que
 // ══════════════════════════════════════════════════════
 //  SUBJECTS (stored in the "categories" collection)
 // ══════════════════════════════════════════════════════
-async function loadCategories() {
-  try {
-    const snap = await getDocs(collection(db, 'users', currentUser.uid, 'categories'));
-    categories = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  } catch (err) { console.error('Error loading subjects:', err); }
+const hasCategory = id => categories.some(c => c.id === id);
+
+/** Live subjects, so one added on the phone also shows on the laptop.
+ *  Resolves after the first answer: tasks are then drawn with their subjects. */
+function watchCategories() {
+  categoriesUnsub?.();
+  return new Promise(resolve => {
+    const wait = setTimeout(resolve, 5000);
+    const ready = () => { clearTimeout(wait); resolve(); };
+    categoriesUnsub = onSnapshot(collection(db, 'users', currentUser.uid, 'categories'), snap => {
+      setCategories(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      ready();
+    }, err => { console.error('subjects', err.code || err); ready(); });
+  });
+}
+
+/** Use this list of subjects everywhere on screen. */
+function setCategories(list) {
+  const key = l => JSON.stringify(l.map(c => [c.id, c.name, c.color]));
+  const before = key(categories);
+  categories = list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  if (key(categories) === before && categories.length) return;
+  // The subject being filtered was deleted: stop hiding everything else
+  if (filterState.category !== 'all' && !hasCategory(filterState.category)) filterState.category = 'all';
   renderCategorySelects();
+  if (!$('category-modal').classList.contains('hidden')) renderCategoryManager();
+  renderActiveScheduleView();
   emit('categories');
 }
 
+async function createSubject(name, color) {
+  const uid = currentUser.uid;
+  const ref = doc(collection(db, 'users', uid, 'categories'));
+  await saved(setDoc(ref, { name, color, weeklyTarget: 0 }));
+  if (!hasCategory(ref.id)) setCategories([...categories, { id: ref.id, name, color, weeklyTarget: 0 }]);
+  setDoc(doc(db, 'users', uid), { categoriesCount: categories.length }, { merge: true }).catch(() => {});
+  return ref;
+}
+
 function renderCategorySelects() {
-  $('task-category').innerHTML = `<option value="">${t('selectSubject')}</option>`;
-  categories.forEach(c => $('task-category').appendChild(new Option(c.name, c.id)));
+  // Keep what is chosen in a form that is open right now
+  const sel = $('task-category'), chosen = sel.value;
+  sel.innerHTML = `<option value="">${t('selectSubject')}</option>`;
+  categories.forEach(c => sel.appendChild(new Option(c.name, c.id)));
+  sel.value = hasCategory(chosen) ? chosen : '';
   const f = $('category-filter');
   f.innerHTML = `<option value="all">${t('allSubjects')}</option>`;
   categories.forEach(c => f.appendChild(new Option(c.name, c.id)));
-  f.value = categories.some(c => c.id === filterState.category) ? filterState.category : 'all';
+  f.value = hasCategory(filterState.category) ? filterState.category : 'all';
 }
 
 function renderCategoryManager() {
@@ -528,8 +619,8 @@ function renderCategoryManager() {
     item.className = 'category-item';
     item.innerHTML = `
       <span class="cat-dot" style="background:${c.color || '#7c3aed'}"></span>
-      <span class="cat-name">${escapeHtml(c.name)}</span>
-      <button class="cat-del-btn" title="${t('del')}">🗑️</button>`;
+      <span class="cat-name" dir="auto">${escapeHtml(c.name)}</span>
+      <button class="cat-del-btn" title="${t('del')}" aria-label="${t('del')}">🗑️</button>`;
     item.querySelector('.cat-del-btn').addEventListener('click', () => deleteCategory(c.id));
     list.appendChild(item);
   });
@@ -545,7 +636,6 @@ let addingSubject = false;
 $('add-category-btn').addEventListener('click', async () => {
   const name = $('new-category-input').value.trim();
   const color = $('new-category-color').value;
-  const weeklyTarget = 0;
   if (!name) { $('new-category-input').focus(); return; }
   if (addingSubject) return;
   if (categories.some(c => (c.name || '').trim().toLowerCase() === name.toLowerCase())) {
@@ -553,26 +643,20 @@ $('add-category-btn').addEventListener('click', async () => {
   }
   addingSubject = true;
   try {
-    const ref = await addDoc(collection(db, 'users', currentUser.uid, 'categories'), { name, color, weeklyTarget });
-    categories.push({ id: ref.id, name, color, weeklyTarget });
+    await createSubject(name, color);
     $('new-category-input').value = '';
-    renderCategorySelects(); renderCategoryManager();
-    emit('categories');
     showToast(t('subjectAdded'), '📚');
-    setDoc(doc(db, 'users', currentUser.uid), { categoriesCount: categories.length }, { merge: true }).catch(() => {});
   } catch (err) {
     showToast(t('saveFailed', { msg: err.message }), '⚠️');
   } finally { addingSubject = false; }
 });
-['new-category-input'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('add-category-btn').click(); }));
+onEnter(['new-category-input'], () => $('add-category-btn').click());
 
 async function deleteCategory(id) {
   if (!confirm(t('confirmDeleteSubject'))) return;
-  try { await deleteDoc(doc(db, 'users', currentUser.uid, 'categories', id)); }
+  try { await saved(deleteDoc(doc(db, 'users', currentUser.uid, 'categories', id))); }
   catch (err) { showToast(t('saveFailed', { msg: err.message }), '⚠️'); return; }
-  categories = categories.filter(c => c.id !== id);
-  renderCategorySelects(); renderCategoryManager(); renderActiveScheduleView();
-  emit('categories');
+  setCategories(categories.filter(c => c.id !== id));
   showToast(t('subjectDeleted'), '🗑️');
 }
 
@@ -580,9 +664,10 @@ async function deleteCategory(id) {
 //  TASKS: REAL-TIME SYNC
 // ══════════════════════════════════════════════════════
 function loadTasks() {
-  if (tasksUnsub) tasksUnsub();
+  tasksUnsub?.();
   tasksUnsub = onSnapshot(collection(db, 'users', currentUser.uid, 'tasks'), snap => {
     allTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    store.tasksReady = true;
     renderActiveScheduleView();
     renderWeekStrip();
     updateDayStats();
@@ -590,8 +675,9 @@ function loadTasks() {
     if (activeTab() === 'weekly') renderWeeklyReview();
     emit('tasks');
   }, err => {
-    console.error('Tasks onSnapshot error:', err);
-    showToast(t('syncError', { msg: err.message }), '⚠️');
+    console.error('tasks', err.code || err);
+    // (a kicked account is refused too, but it is being signed out right now)
+    setTimeout(() => { if (currentUser) showToast(t('syncError', { msg: err.message }), '⚠️'); }, 1500);
   });
 }
 
@@ -619,14 +705,14 @@ function taskView(task) {
   const prio = task.done ? (task.donePriority || task.priority || 'medium') : boost.priority;
   const xp = task.done ? taskXP(task) : xpFor(prio);
   const catHtml = cat
-    ? `<span class="table-cat-badge" style="background:${cat.color}22;color:var(--text-primary);border:1px solid ${cat.color}66"><span class="cat-dot" style="background:${cat.color}"></span>${escapeHtml(cat.name)}</span>`
+    ? `<span class="table-cat-badge" style="background:${cat.color}22;color:var(--text-primary);border:1px solid ${cat.color}66"><span class="cat-dot" style="background:${cat.color}"></span><bdi>${escapeHtml(cat.name)}</bdi></span>`
     : '';
   const examHtml = boost.exam && boost.days !== null
     ? `<span class="exam-chip ${boost.days <= settings.exams.criticalDays ? 'urgent' : ''}" title="${escapeHtml(boost.exam.title)}">${boost.days === 0 ? t('examToday') : t('examIn', { n: boost.days })}</span>`
     : '';
   const prioHtml = `<span class="table-prio-badge" style="background:color-mix(in srgb, var(--prio-${prio}) 14%, transparent);color:var(--text-primary)" ${boost.boosted ? `title="${t('boosted')}"` : ''}>
       <span class="prio-dot" style="background:var(--prio-${prio})"></span>${t(prio).replace(/^\S+\s/, '')}${boost.boosted ? ' ⬆' : ''}
-      <span class="table-xp-pill">+${xp} XP</span></span>`;
+      ${plusXP(xp)}</span>`;
   const nAtt = (task.attachments || []).length;
   const attHtml = nAtt ? `<span class="att-chip" title="${t('attCount', { n: nAtt })}">📎 ${nAtt}</span>` : '';
   const focusMin = task.focusMinutes ? `<span class="focus-min">🍅 ${t('studyMinShort', { min: task.focusMinutes })}</span>` : '';
@@ -684,20 +770,20 @@ function renderScheduleTable() {
     tr.dataset.priority = v.prio;
     tr.innerHTML = `
       <td class="table-time-cell">${task.startTime
-        ? `<span class="table-time-badge">⏰ ${task.startTime}${task.endTime ? ' → ' + task.endTime : ''}</span>`
+        ? `<span class="table-time-badge">⏰ ${timeRange(task)}</span>`
         : `<span class="table-time-empty">${t('anytime')}</span>`}</td>
       <td class="table-quest-cell">
         <div class="table-quest-title-wrap">
           <div class="table-check ${task.done ? 'checked' : ''}" title="${task.done ? t('markPending') : t('complete')}"></div>
-          <span class="table-quest-title">${escapeHtml(task.name)}</span>
+          <span class="table-quest-title" dir="auto">${escapeHtml(task.name)}</span>
         </div>
         <div class="table-quest-extra">${v.examHtml}${v.focusMin}${v.attHtml}</div>
-        ${task.notes ? `<div class="table-quest-notes">📝 ${escapeHtml(task.notes)}</div>` : ''}
+        ${task.notes ? `<div class="table-quest-notes">📝 <bdi>${escapeHtml(task.notes)}</bdi></div>` : ''}
       </td>
-      <td>${v.catHtml || '<span style="color:var(--text-muted);font-size:0.75rem">—</span>'}</td>
-      <td>${v.prioHtml}</td>
-      <td><span class="table-status-pill ${task.done ? 'done' : 'pending'}">${task.done ? t('statusDone') : t('statusPending')}</span></td>
-      <td>${v.actions}</td>`;
+      <td class="table-cat-cell">${v.catHtml || '<span class="table-none">—</span>'}</td>
+      <td class="table-prio-cell">${v.prioHtml}</td>
+      <td class="table-status-cell"><span class="table-status-pill ${task.done ? 'done' : 'pending'}">${task.done ? t('statusDone') : t('statusPending')}</span></td>
+      <td class="table-actions-cell">${v.actions}</td>`;
     bindTaskActions(tr, task);
     tbody.appendChild(tr);
   });
@@ -731,6 +817,7 @@ function renderTimetableGrid() {
 
   const isToday = selectedDateKey === todayISO();
   const now = new Date();
+  shownHour = now.getHours();
   const halves = [
     { key: 'amHalf', from: 0 },
     { key: 'pmHalf', from: 12 },
@@ -749,15 +836,12 @@ function renderTimetableGrid() {
         row.classList.add('is-now');
         const marker = document.createElement('div');
         marker.className = 'current-time-marker';
-        marker.style.top = `${(now.getMinutes() / 60) * 100}%`;
         // Hover the red line to see the exact time now
         const tip = document.createElement('span');
         tip.className = 'now-tip';
-        const nowText = () => new Date().toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
-        tip.textContent = nowText();
         marker.appendChild(tip);
-        marker.addEventListener('mouseenter', () => { tip.textContent = nowText(); });
-        marker.title = t('nowIs', { time: nowText() });
+        marker.addEventListener('mouseenter', () => placeNowLine(marker));
+        placeNowLine(marker);
         row.appendChild(marker);
       }
       const slot = document.createElement('div');
@@ -780,11 +864,21 @@ function renderTimetableGrid() {
   });
 }
 
+let shownHour = -1;       // the hour the grid on screen was drawn for
+function placeNowLine(marker) {
+  const now = new Date();
+  const time = now.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+  marker.style.top = `${(now.getMinutes() / 60) * 100}%`;
+  marker.firstChild.textContent = time;
+  marker.title = t('nowIs', { time });
+}
+
+/** Is a long task still going on in hour h (after the hour it starts in)? */
 function coversHour(task, h) {
   if (!task.startTime || !task.endTime) return false;
   const [sh] = task.startTime.split(':').map(Number);
-  const [eh, em] = task.endTime.split(':').map(Number);
-  if (!(eh > sh)) return false;      // same hour or ends after midnight: only its first hour
+  let [eh, em] = task.endTime.split(':').map(Number);
+  if (task.endTime < task.startTime) { eh = 24; em = 0; }     // goes past midnight: fill the rest of this day
   return h > sh && (h < eh || (h === eh && em > 0));
 }
 function createContinueChip(task) {
@@ -795,8 +889,8 @@ function createContinueChip(task) {
   chip.dataset.priority = v.prio;
   const cat = categories.find(c => c.id === task.categoryId);
   if (cat?.color) chip.style.setProperty('--cont-color', cat.color);
-  chip.innerHTML = `<span class="tt-continue-name">↳ ${escapeHtml(task.name)}</span><span class="tt-continue-time">${t('until', { time: task.endTime })}</span>`;
-  chip.title = `${task.name} · ${task.startTime} - ${task.endTime}`;
+  chip.innerHTML = `<span class="tt-continue-name">↳ <bdi>${escapeHtml(task.name)}</bdi></span><span class="tt-continue-time">${t('until', { time: `<bdi dir="ltr">${escapeHtml(task.endTime)}</bdi>` })}</span>`;
+  chip.title = `${task.name}\n${t('until', { time: task.endTime })}`;
   chip.addEventListener('click', e => { e.stopPropagation(); openEditTask(task); });
   return chip;
 }
@@ -807,11 +901,11 @@ function createTimetableQuestCard(task) {
   card.className = `timetable-quest-card ${task.done ? 'done' : ''}`;
   card.dataset.priority = v.prio;
   card.innerHTML = `
-    <div class="table-check ${task.done ? 'checked' : ''}" title="${t('complete')}"></div>
-    <span class="t-quest-name">${escapeHtml(task.name)}</span>
-    ${task.startTime ? `<span class="t-quest-time">${task.startTime}${task.endTime ? ' - ' + task.endTime : ''}</span>` : ''}
+    <div class="table-check ${task.done ? 'checked' : ''}" title="${task.done ? t('markPending') : t('complete')}"></div>
+    <span class="t-quest-name" dir="auto">${escapeHtml(task.name)}</span>
+    ${task.startTime ? `<span class="t-quest-time">${timeRange(task, ' - ')}</span>` : ''}
     ${v.catHtml}${v.examHtml}${v.attHtml}
-    <span class="table-xp-pill">+${v.xp} XP</span>
+    ${plusXP(v.xp)}
     ${v.actions}`;
   bindTaskActions(card, task);
   return card;
@@ -828,7 +922,9 @@ function renderWeekGrid() {
   const names = dayNamesShort();
   const today = todayISO();
   const weekTasks = filterTasks(allTasks.filter(tk => days.includes(toISODate(tk.dateKey))));
+  // Columns share the width evenly and scroll when there isn't enough; a long task name never widens one
   grid.style.gridTemplateColumns = `var(--wk-day-col) var(--wk-any-col) repeat(${hours.length}, minmax(var(--wk-hour-col), 1fr))`;
+  grid.style.minWidth = `calc(var(--wk-day-col) + var(--wk-any-col) + ${hours.length} * var(--wk-hour-col))`;
   grid.innerHTML = '';
 
   const cell = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; grid.appendChild(d); return d; };
@@ -836,7 +932,7 @@ function renderWeekGrid() {
   cell('wk-head wk-any-head', escapeHtml(t('anytimeCol')));
   hours.forEach(h => cell('wk-head', escapeHtml(formatHourLabel(h))));
 
-  const nowH = new Date().getHours();
+  const nowH = shownHour = new Date().getHours();
   days.forEach(iso => {
     const d = parseISODate(iso);
     const dayCell = cell(`wk-day ${iso === today ? 'is-today' : ''} ${iso === selectedDateKey ? 'is-selected' : ''}`,
@@ -849,6 +945,8 @@ function renderWeekGrid() {
     const slot = (cls, list, hour) => {
       const c = cell(cls);
       list.forEach(tk => c.appendChild(weekChip(tk)));
+      // A long task also shows in the hours it covers after the first one
+      if (hour !== null) dayTasks.filter(tk => hourOf(tk) >= startHour && coversHour(tk, hour)).forEach(tk => c.appendChild(weekContinueChip(tk)));
       c.addEventListener('click', e => {
         if (e.target !== c) return;
         openAddTask(iso, hour === null ? null : String(hour).padStart(2, '0') + ':00');
@@ -876,13 +974,47 @@ function weekChip(task) {
   chip.dataset.priority = v.prio;
   const n = (task.attachments || []).length;
   chip.innerHTML = `<div class="table-check ${task.done ? 'checked' : ''}" title="${task.done ? t('markPending') : t('complete')}"></div>
-    <div class="wk-task-body"><span class="wk-task-name">${escapeHtml(task.name)}</span>
-    <span class="wk-task-meta">${task.startTime ? task.startTime + (task.endTime ? '–' + task.endTime : '') : ''}${n ? ` · 📎${n}` : ''}</span></div>`;
+    <div class="wk-task-body"><span class="wk-task-name" dir="auto">${escapeHtml(task.name)}</span>
+    <span class="wk-task-meta">${task.startTime ? timeRange(task, '–') : ''}${n ? ` · 📎${n}` : ''}</span></div>`;
   chip.title = task.name;
   chip.querySelector('.table-check').addEventListener('click', e => { e.stopPropagation(); toggleTask(task); });
   chip.addEventListener('click', () => openEditTask(task));
   return chip;
 }
+
+function weekContinueChip(task) {
+  const chip = document.createElement('div');
+  chip.className = `wk-cont ${task.done ? 'done' : ''}`;
+  chip.dataset.priority = taskView(task).prio;
+  chip.innerHTML = `<div class="wk-cont-name" dir="auto">${escapeHtml(task.name)}</div>`;
+  chip.title = `${task.name}\n${t('until', { time: task.endTime })}`;
+  chip.addEventListener('click', () => openEditTask(task));
+  return chip;
+}
+
+// ══════════════════════════════════════════════════════
+//  THE CLOCK: move the red line, follow the day at midnight
+// ══════════════════════════════════════════════════════
+let lastDay = todayISO();
+function clockTick() {
+  if (!currentUser || !selectedDateKey) return;
+  const today = todayISO();
+  if (today !== lastDay) {
+    // A new day started while the page was open
+    if (selectedDateKey === lastDay) selectedDateKey = today;
+    lastDay = today;
+    renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); updateHeaderStats();
+    if (activeTab() === 'weekly') renderWeeklyReview();
+    partnerNewDay();
+    emit('day');
+    return;
+  }
+  if (currentScheduleView !== 'table' && shownHour !== new Date().getHours()) { renderActiveScheduleView(); return; }
+  const line = document.querySelector('#timetable-grid .current-time-marker');
+  if (line) placeNowLine(line);
+}
+setInterval(clockTick, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) clockTick(); });
 
 // ══════════════════════════════════════════════════════
 //  WEEK STRIP & DAY NAVIGATION
@@ -902,7 +1034,7 @@ function setupScheduleControls() {
 
   document.querySelectorAll('.view-switch-btn').forEach(btn => btn.addEventListener('click', () => {
     currentScheduleView = btn.dataset.view;
-    localStorage.setItem('wq_schedule_view', currentScheduleView);
+    lsSet('wq_schedule_view', currentScheduleView);
     renderActiveScheduleView();
   }));
   $('table-add-first-btn').addEventListener('click', () => openAddTask(selectedDateKey));
@@ -965,12 +1097,6 @@ function renderWeekStrip() {
       <div class="strip-day-meta"><span class="strip-day-badge">${dayTasks.length ? `${done}/${dayTasks.length}` : '0'}</span></div>`;
     card.addEventListener('click', () => selectDate(iso));
     container.appendChild(card);
-  }
-  // On phones the strip scrolls sideways: keep the selected day in view
-  const active = container.querySelector('.strip-day-card.active');
-  if (active && container.scrollWidth > container.clientWidth + 1) {
-    const a = active.getBoundingClientRect(), c = container.getBoundingClientRect();
-    container.scrollBy({ left: (a.left + a.width / 2) - (c.left + c.width / 2) });
   }
 }
 
@@ -1046,7 +1172,7 @@ $('open-add-task').addEventListener('click', () => openAddTask(selectedDateKey))
 $('close-task-modal').addEventListener('click', closeTaskModal);
 $('cancel-task-modal').addEventListener('click', closeTaskModal);
 $('save-task-btn').addEventListener('click', saveTask);
-$('task-name').addEventListener('keydown', e => { if (e.key === 'Enter') saveTask(); });
+onEnter(['task-name'], saveTask);
 
 function renderPriorityOptions() {
   const sel = $('task-priority');
@@ -1062,8 +1188,11 @@ function fillTaskModal(title, task) {
   $('task-start').value = task.startTime || '';
   $('task-end').value = task.endTime || '';
   $('task-priority').value = task.priority || 'medium';
-  $('task-category').value = task.categoryId || '';
+  $('task-category').value = hasCategory(task.categoryId) ? task.categoryId : '';
   $('task-notes').value = task.notes || '';
+  // Each opening gets a number, so a save still uploading can't touch the task opened after it
+  modalSession++;
+  $('save-task-btn').disabled = false; $('save-task-btn').textContent = t('saveQuest');
   modalAtts = (task.attachments || []).map(a => ({ ...a }));
   removedAtts = [];
   $('att-link-row').classList.add('hidden');
@@ -1116,52 +1245,50 @@ async function saveTask() {
     weekKey:    getWeekKeyForDate(taskDateISO),
   };
   const saveBtn = $('save-task-btn');
-  saveBtn.disabled = true; saveBtn.textContent = t('saving');
+  // Everything this save needs, taken now: the form may be closed or reused while files upload
+  const session = modalSession, id = editingTaskId, uid = currentUser.uid;
+  const atts = modalAtts.slice(), removed = removedAtts.slice();
+  const stillOpen = () => session === modalSession && !$('task-modal').classList.contains('hidden');
+  const label = text => { if (session === modalSession) saveBtn.textContent = text; };
+  saveBtn.disabled = true; label(t('saving'));
   const uploaded = [];
   try {
     // Upload new files first; the task only points at files that are fully stored
-    const pending = modalAtts.filter(a => a.pending);
-    const finalAtts = [];
-    for (const a of modalAtts) {
-      if (!a.pending) { finalAtts.push(stripAtt(a)); continue; }
+    const pending = atts.filter(a => a.pending);
+    payload.attachments = [];
+    for (const a of atts) {
+      if (!a.pending) { payload.attachments.push(stripAtt(a)); continue; }
       const i = pending.indexOf(a) + 1;
-      const att = await uploadFile(currentUser.uid, a.file, p =>
-        { saveBtn.textContent = t('uploading', { i, n: pending.length, pct: Math.round(p * 100) }); });
-      uploaded.push(att); finalAtts.push(att);
-      Object.assign(a, att, { pending: false, file: null });
+      const att = await uploadFile(uid, a.file, p => label(t('uploading', { i, n: pending.length, pct: Math.round(p * 100) })));
+      uploaded.push(att); payload.attachments.push(att);
     }
-    payload.attachments = finalAtts;
-    if (editingTaskId) {
-      await updateDoc(doc(db, 'users', currentUser.uid, 'tasks', editingTaskId), payload);
-      const idx = allTasks.findIndex(tk => tk.id === editingTaskId);
+    if (id) {
+      await saved(updateDoc(doc(db, 'users', uid, 'tasks', id), payload));
+      const idx = allTasks.findIndex(tk => tk.id === id);
       if (idx !== -1) allTasks[idx] = { ...allTasks[idx], ...payload };
       showToast(t('questUpdated'), '✏️');
     } else {
       payload.done = false;
       payload.createdAt = serverTimestamp();
-      const ref = await addDoc(collection(db, 'users', currentUser.uid, 'tasks'), payload);
-      if (!allTasks.some(tk => tk.id === ref.id)) allTasks.push({ id: ref.id, ...payload });
+      await addTask(payload);
       showToast(t('questScheduled'), '⚔️');
     }
-    uploaded.length = 0;
-    deleteFilesOf(currentUser.uid, removedAtts);
-    closeTaskModal();
-    selectDate(taskDateISO);
+    deleteFilesOf(uid, removed);
+    if (stillOpen()) { closeTaskModal(); selectDate(taskDateISO); }
+    else { renderActiveScheduleView(); renderWeekStrip(); updateDayStats(); }
   } catch (err) {
-    // Files uploaded for a task that didn't save would be orphans
-    if (uploaded.length) {
-      deleteFilesOf(currentUser.uid, uploaded);
-      modalAtts = modalAtts.filter(a => !uploaded.some(u => u.id === a.id));
-      renderAttList();
-    }
-    showTaskError(t('saveFailed', { msg: err.message }));
+    // Files uploaded for a task that didn't save would be orphans. The form keeps
+    // its list, so pressing Save again uploads them again.
+    if (uploaded.length) deleteFilesOf(uid, uploaded);
+    const msg = t('saveFailed', { msg: err.message });
+    if (stillOpen()) showTaskError(msg); else if (currentUser) showToast(msg, '⚠️');
   } finally {
-    saveBtn.disabled = false; saveBtn.textContent = t('saveQuest');
+    if (session === modalSession) { saveBtn.disabled = false; saveBtn.textContent = t('saveQuest'); }
   }
 }
 
 // ──── Attachments in the task modal ────
-let modalAtts = [], removedAtts = [];
+let modalAtts = [], removedAtts = [], modalSession = 0;
 const stripAtt = a => {
   const o = { id: a.id, kind: a.kind, name: a.name };
   if (a.kind === 'link') o.url = a.url; else { o.size = a.size || 0; o.type = a.type || ''; }
@@ -1177,7 +1304,7 @@ function renderAttList() {
     const sub = a.kind === 'link' ? (() => { try { return new URL(a.url).hostname; } catch { return a.url; } })()
       : fmtSize(a.size) + (a.pending ? ' · ' + t('notSavedYet') : '');
     row.innerHTML = `<span class="att-icon">${kindIcon(a)}</span>
-      <button type="button" class="att-open" title="${escapeHtml(a.name)}"><span class="att-name">${escapeHtml(a.name)}</span><span class="att-sub">${escapeHtml(sub)}</span></button>
+      <button type="button" class="att-open" title="${escapeHtml(a.name)}"><span class="att-name" dir="auto">${escapeHtml(a.name)}</span><span class="att-sub">${escapeHtml(sub)}</span></button>
       <button type="button" class="att-remove" title="${t('removeAtt')}">✕</button>`;
     row.querySelector('.att-open').addEventListener('click', () => openAtt(a));
     row.querySelector('.att-remove').addEventListener('click', () => {
@@ -1190,14 +1317,9 @@ function renderAttList() {
 }
 
 async function openAtt(a) {
-  if (a.pending) {
-    const url = URL.createObjectURL(a.file);
-    window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
-    return;
-  }
+  if (a.pending) { showBlob(a.file, a, canView(a.type) ? window.open('', '_blank') : null); return; }
   try { await openAttachment(currentUser.uid, a); }
-  catch (err) { showToast(t('openFailed', { msg: err.message }), '⚠️'); }
+  catch (err) { showToast(t('openFailed', { msg: err.message === 'missing' ? t('fileMissing') : err.message }), '⚠️'); }
 }
 
 $('att-file-btn').addEventListener('click', () => $('att-file-input').click());
@@ -1252,29 +1374,50 @@ function updateHeaderStats() {
 //  WEEKLY REVIEW
 // ══════════════════════════════════════════════════════
 const notesKey = () => getWeekKeyForDate(weekStartDate(currentWeekOffset));
+const notesDoc = key => doc(db, 'users', currentUser.uid, 'weeklyNotes', key);
 
-async function loadWeeklyNotes() {
-  try {
-    const snap = await getDoc(doc(db, 'users', currentUser.uid, 'weeklyNotes', notesKey()));
-    weeklyNotes = snap.exists() ? snap.data() : { benefits:[], negative:[], improvements:[] };
-  } catch (err) {
-    weeklyNotes = { benefits:[], negative:[], improvements:[] };
-  }
+async function fetchNotes(key) {
+  const snap = await getDoc(notesDoc(key));
+  return { ...emptyNotes(), ...(snap.exists() ? snap.data() : {}) };
 }
 
-const saveWeeklyNotes = () => setDoc(doc(db, 'users', currentUser.uid, 'weeklyNotes', notesKey()), weeklyNotes);
+/** Change this week's notes and save them. Always works on notes that were really
+ *  loaded for that week, so a slow or failed load can never overwrite saved ones. */
+async function editNotes(change) {
+  const key = notesKey();
+  let notes;
+  try { notes = await fetchNotes(key); }                        // newest copy: another device may have added to it
+  catch (err) { if (notesWeek !== key) throw err; notes = weeklyNotes; }
+  const next = JSON.parse(JSON.stringify(notes));
+  change(next);
+  await saved(setDoc(notesDoc(key), next));
+  if (key !== notesKey() || !currentUser) return;     // another week is on screen now
+  weeklyRenderToken++;
+  weeklyNotes = next; notesWeek = key;
+  renderWeeklyNotesSections();
+}
 
 let weeklyRenderToken = 0;
-async function renderWeeklyReview() {
+async function renderWeeklyReview({ reload = false } = {}) {
   if (!currentUser) return;
-  const token = ++weeklyRenderToken;
-  await loadWeeklyNotes();
-  if (token !== weeklyRenderToken) return;
+  // Numbers first: they are already here. The notes follow when they arrive.
   renderWeekStats();
-  renderWeeklyNotesSections();
   renderBadges();
   renderDayByDay();
   renderLevelJourney();
+  const key = notesKey();
+  if (notesWeek === key && !reload) { renderWeeklyNotesSections(); return; }
+  const token = ++weeklyRenderToken;
+  if (notesWeek !== key) { weeklyNotes = emptyNotes(); notesWeek = null; renderWeeklyNotesSections(); }
+  try {
+    const notes = await fetchNotes(key);
+    if (token !== weeklyRenderToken || !currentUser) return;
+    weeklyNotes = notes; notesWeek = key;
+  } catch (err) {
+    if (token !== weeklyRenderToken || !currentUser) return;
+    console.error('weekly notes', err.code || err);
+  }
+  renderWeeklyNotesSections();
 }
 
 function renderWeekStats() {
@@ -1309,19 +1452,20 @@ function renderWeeklyNotesSections() {
 function renderNoteList(key, listEl, emptyEl) {
   listEl.innerHTML = '';
   const items = weeklyNotes[key] || [];
-  emptyEl.classList.toggle('hidden', items.length > 0);
+  emptyEl.classList.toggle('hidden', items.length > 0 || notesWeek === null);
   const dotColor = { benefits:'var(--neon-green)', negative:'var(--neon-red)', improvements:'var(--neon-cyan)' }[key];
   items.forEach((text, idx) => {
     const li = document.createElement('li');
     li.className = 'wcard-item';
     li.innerHTML = `<span class="wcard-item-dot" style="background:${dotColor}"></span>
-      <span class="wcard-item-text">${escapeHtml(text)}</span>
-      <button class="wcard-item-del" title="${t('del')}">✕</button>`;
-    li.querySelector('.wcard-item-del').addEventListener('click', async () => {
-      const removed = weeklyNotes[key].splice(idx, 1);
-      renderWeeklyNotesSections();
-      try { await saveWeeklyNotes(); }
-      catch (err) { weeklyNotes[key].splice(idx, 0, ...removed); renderWeeklyNotesSections(); showToast(t('saveFailed', { msg: err.message }), '⚠️'); }
+      <span class="wcard-item-text" dir="auto">${escapeHtml(text)}</span>
+      <button class="wcard-item-del" title="${t('del')}" aria-label="${t('del')}">✕</button>`;
+    li.querySelector('.wcard-item-del').addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try { await editNotes(n => { const i = n[key][idx] === text ? idx : n[key].indexOf(text); if (i >= 0) n[key].splice(i, 1); }); }
+      catch (err) { btn.disabled = false; showToast(t('saveFailed', { msg: err.message }), '⚠️'); }
     });
     listEl.appendChild(li);
   });
@@ -1341,18 +1485,16 @@ $('save-weekly-item').addEventListener('click', async () => {
   const text = $('weekly-item-text').value.trim();
   if (!text || !weeklyItemSection || savingNote) { $('weekly-item-text').focus(); return; }
   savingNote = true;
-  const list = (weeklyNotes[weeklyItemSection] ||= []);
-  list.push(text);
+  const section = weeklyItemSection;
   try {
-    await saveWeeklyNotes();
+    await editNotes(n => { n[section].push(text); });
     $('weekly-item-modal').classList.add('hidden');
     showToast(t('entrySaved'), '✅');
   } catch (err) {
-    list.pop();
     showToast(t('saveFailed', { msg: err.message }), '⚠️');
-  } finally { savingNote = false; renderWeeklyNotesSections(); }
+  } finally { savingNote = false; }
 });
-$('weekly-item-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('save-weekly-item').click(); } });
+$('weekly-item-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('save-weekly-item').click(); } });
 
 $('prev-week-btn').addEventListener('click', () => { currentWeekOffset--; renderWeeklyReview(); });
 $('next-week-btn').addEventListener('click', () => { currentWeekOffset++; renderWeeklyReview(); });
@@ -1370,7 +1512,7 @@ function renderLevelJourney() {
     div.className = `level-row ${lv.level === current.level ? 'current-level' : ''}`;
     div.innerHTML = `<span class="level-num">${totalXP >= lv.xp ? '✅' : '🔒'} Lv${lv.level}</span>
       <span class="level-name">${escapeHtml(lv.name)}</span>
-      <span class="level-xp-req">${lv.xp.toLocaleString()} XP</span>`;
+      <span class="level-xp-req" dir="ltr">${lv.xp.toLocaleString('en-US')} XP</span>`;
     container.appendChild(div);
   });
 }
