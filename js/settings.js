@@ -1,8 +1,9 @@
 // ─── settings.js ──────────────────────────────────────
 // Every user-tunable number lives here. Saved on users/{uid}.settings
 // and cached in localStorage so the UI is right before Firestore answers.
+// The assistant's memory and saved commands are private and saved apart (watchAiLists).
 import { db } from './firebase-config.js';
-import { doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, setDoc, updateDoc, onSnapshot, writeBatch, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { t, setLang, getLang } from './i18n.js';
 import { store, emit, lsGet, lsSet, lsDel, saved } from './store.js';
 
@@ -67,6 +68,80 @@ function cacheSettings() {
   if (store.user) lsSet(CACHE_UID, store.user.uid);
 }
 
+// ── Private: what the user told the assistant (facts to remember, saved commands) ──
+// A connected partner can read the profile, so these two lists are not saved there.
+// They live in users/{uid}/weeklyNotes/ai, which firestore.rules opens to the user alone.
+// The rest of the app still reads them from settings.assistant.
+const aiDoc = uid => doc(db, 'users', uid, 'weeklyNotes', 'ai');
+const listOf = v => (Array.isArray(v) ? clone(v) : []);
+const listsOf = a => ({ memory: listOf(a?.memory), skills: listOf(a?.skills) });
+const hasAny = l => !!l && (l.memory.length > 0 || l.skills.length > 0);
+/** Both sets together, without the same fact or command twice; `a` wins. */
+function join(a, b) {
+  if (!hasAny(b)) return a;
+  const add = (x, y, id) => [...x, ...y.filter(i => i && !x.some(o => o && o[id] === i[id]))];
+  return { memory: add(a.memory, b.memory, 'text'), skills: add(a.skills, b.skills, 'name') };
+}
+let ai = null;            // the saved lists; null until the server has answered
+let onProfile = null;     // lists that an older version of the site left on the profile
+let aiAnswer, aiAnswered; // a promise: `ai` is known
+let moving = null, cantMove = false;
+function resetAiLists() { ai = onProfile = moving = null; cantMove = false; aiAnswer = new Promise(r => { aiAnswered = r; }); }
+resetAiLists();
+const showAiLists = () => { Object.assign(settings.assistant, clone(join(ai || listsOf(settings.assistant), onProfile))); };
+
+/** Follow the lists (they sync to every device). Returns the stop function. */
+export function watchAiLists() {
+  const uid = store.user.uid;
+  return onSnapshot(aiDoc(uid), snap => {
+    if (!snap.exists() && snap.metadata?.fromCache) return;        // no internet yet: that's not an answer
+    ai = listsOf(snap.data());
+    showAiLists(); cacheSettings();
+    aiAnswered();
+    moveOffProfile();
+  }, err => console.error('ai lists', err.code || err));
+}
+/** Lists still on the profile go to the private document, and leave the profile, in one step. */
+function moveOffProfile() {
+  if (moving || cantMove || !ai || !hasAny(onProfile) || !store.user) return moving;
+  const uid = store.user.uid, before = ai, old = onProfile, all = join(ai, onProfile);
+  const batch = writeBatch(db);
+  batch.set(aiDoc(uid), all);
+  batch.update(doc(db, 'users', uid), { 'settings.assistant.memory': deleteField(), 'settings.assistant.skills': deleteField() });
+  ai = all; onProfile = null;
+  const mine = saved(batch.commit()).catch(e => {
+    if (moving !== mine) return;             // someone else is signed in by now
+    console.error('ai lists move', e.code || e);
+    cantMove = true;                         // they stay where they were; the next visit tries again
+    if (ai === all) ai = before;
+    onProfile = old;
+  }).finally(() => { if (moving === mine) moving = null; });
+  return moving = mine;
+}
+/** Wait until the saved lists are here: changing them earlier could wipe what another device saved. */
+export async function aiListsReady() {
+  if (!ai) await Promise.race([aiAnswer, new Promise(r => setTimeout(r, 8000))]);
+  if (!ai) throw new Error('offline');
+  await moveOffProfile();
+}
+/** Save the facts and / or the commands: { memory } or { skills }. */
+export async function saveAiLists(change) {
+  if (!store.user) return;
+  await aiListsReady();
+  const before = ai, mine = ai = listsOf({ ...ai, ...change });
+  showAiLists(); cacheSettings();
+  try { await saved(setDoc(aiDoc(store.user.uid), mine)); }
+  catch (err) {
+    if (ai === mine) { ai = before; showAiLists(); cacheSettings(); }
+    throw err;
+  }
+}
+/** The settings as they are written on the profile. */
+function forProfile(s) {
+  const { memory, skills, ...assistant } = s.assistant;
+  return { ...s, assistant: hasAny(onProfile) ? { ...assistant, ...onProfile } : assistant };     // not moved yet: keep them
+}
+
 /** Fresh settings for a new account: the defaults, in the language on screen. */
 export const newAccountSettings = language => ({ ...clone(DEFAULT_SETTINGS), language });
 
@@ -74,6 +149,7 @@ export const newAccountSettings = language => ({ ...clone(DEFAULT_SETTINGS), lan
 export function clearSettings() {
   cached = null;
   settings = newAccountSettings(getLang());
+  resetAiLists();
   lsDel(CACHE_KEY); lsDel(CACHE_UID);
 }
 
@@ -82,28 +158,34 @@ export function applySettingsFromProfile(profile) {
   const before = stable(settings);
   const mine = store.user && lsGet(CACHE_UID) === store.user.uid ? cached : null;
   settings = deepMerge(clone(DEFAULT_SETTINGS), profile?.settings || mine);
+  const old = listsOf(profile?.settings?.assistant);
+  onProfile = hasAny(old) ? old : null;
+  Object.assign(settings.assistant, listsOf(mine?.assistant));      // until the private document answers
+  showAiLists();
   // Language chosen on this device before login wins over nothing saved yet
   if (!profile?.settings) settings.language = lsGet('wq_lang') || settings.language;
   // The AI became on for everyone: switch it on once for accounts that had it off from before
   if ((settings.assistant.aiV || 0) < 2) { settings.assistant.claude = true; settings.assistant.aiV = 2; }
   cacheSettings();
   setLang(settings.language);
+  moveOffProfile();
   return stable(settings) !== before;
 }
 
 export async function saveSettings(next) {
   const prev = settings;
   const mine = settings = deepMerge(clone(DEFAULT_SETTINGS), next);
+  if (ai) showAiLists();                      // the private lists have their own save
   cacheSettings();
   setLang(settings.language);
   // Show the change right away; the save itself can take a moment (or wait for the internet)
   emit('settings');
   if (!store.user) return;
   try {
-    await saved(updateDoc(doc(db, 'users', store.user.uid), { settings }));
+    await saved(updateDoc(doc(db, 'users', store.user.uid), { settings: forProfile(settings) }));
   } catch (err) {
     // Not saved: go back, unless something newer was set meanwhile
-    if (settings === mine) { settings = prev; cacheSettings(); setLang(settings.language); emit('settings'); }
+    if (settings === mine) { settings = prev; if (ai) showAiLists(); cacheSettings(); setLang(settings.language); emit('settings'); }
     throw err;
   }
 }

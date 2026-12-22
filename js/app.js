@@ -14,7 +14,7 @@ import {
 import { store, on, emit, lsGet, lsSet, saved } from './store.js';
 import { t, locale, dayNamesShort, applyStaticTranslations, getLang, setLang } from './i18n.js';
 import {
-  settings, applySettingsFromProfile, saveSettings, newAccountSettings, clearSettings, xpFor, taskXP, starsFor, calcLevel, levelsList,
+  settings, applySettingsFromProfile, saveSettings, newAccountSettings, clearSettings, watchAiLists, xpFor, taskXP, starsFor, calcLevel, levelsList,
   openSettingsModal, setupSettingsModal,
 } from './settings.js';
 import { toISODate, addDays, todayISO, parseISODate, weekStartDate, weekDays, startOfWeek, getWeekKeyForDate } from './dates.js';
@@ -59,6 +59,7 @@ let categories         = [];
 let tasksUnsub         = null;
 let categoriesUnsub    = null;
 let profileUnsub       = null;
+let aiListsUnsub       = null;
 const emptyNotes       = () => ({ benefits: [], negative: [], improvements: [] });
 const noFilters        = () => ({ priority: 'all', category: 'all', status: 'all' });
 let weeklyNotes        = emptyNotes();
@@ -332,8 +333,8 @@ function kickedOut() {
 
 /** Signed out: stop every listener and leave nothing of this person on screen or in memory. */
 function teardown() {
-  tasksUnsub?.(); categoriesUnsub?.(); profileUnsub?.();
-  tasksUnsub = categoriesUnsub = profileUnsub = null;
+  tasksUnsub?.(); categoriesUnsub?.(); profileUnsub?.(); aiListsUnsub?.();
+  tasksUnsub = categoriesUnsub = profileUnsub = aiListsUnsub = null;
   stopStudyData(); stopStudyUI(); stopPartner(); stopReminderLoop(); stopAssistant(); stopRoleWatch(); stopAdmin(); resetStats();
   allTasks = []; categories = []; userProfile = null;
   store.tasksReady = false;
@@ -427,6 +428,7 @@ async function initApp() {
   if (gone()) return;
   run('tasks', loadTasks);
   run('profile', watchProfile);
+  run('ai lists', () => { aiListsUnsub?.(); aiListsUnsub = watchAiLists(); });
   run('study', () => startStudyData(showToast));
   run('partner', () => startPartner(showToast));
   run('reminders', startReminderLoop);

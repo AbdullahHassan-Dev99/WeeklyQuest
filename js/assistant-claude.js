@@ -5,7 +5,7 @@
 // store.api / store.study the rest of the UI uses.
 import { auth } from './firebase-config.js';
 import { store, lsGet } from './store.js';
-import { settings, saveSettings, calcLevel } from './settings.js';
+import { settings, saveSettings, saveAiLists, aiListsReady, calcLevel } from './settings.js';
 import { getLang } from './i18n.js';
 import { toISODate, todayISO, addDays, daysUntil, parseISODate, startOfWeek } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
@@ -356,24 +356,17 @@ function appState() {
 // ══════════════════════════════════════════════════════
 class ToolError extends Error {}
 
-// Saved commands ("skills"): kept in the user's settings so they sync across devices
+// Saved commands ("skills"): private to the user, synced to every device (see saveAiLists)
 const skillsList = () => (Array.isArray(settings.assistant?.skills) ? settings.assistant.skills : [])
   .filter(k => k && k.name && Array.isArray(k.triggers) && k.steps);
-async function saveSkills(list) {
-  const next = JSON.parse(JSON.stringify(settings));
-  next.assistant.skills = list;
-  await saveSettings(next);
-}
-// Memory: facts the user asked the assistant to remember, kept in settings (synced to every device, every chat)
+const saveSkills = list => saveAiLists({ skills: list });
+// Memory: facts the user asked the assistant to remember (private, synced to every device, every chat)
 const memList = () => (Array.isArray(settings.assistant?.memory) ? settings.assistant.memory : []).filter(m => m && m.text);
-async function saveMem(list) {
-  const next = JSON.parse(JSON.stringify(settings));
-  next.assistant.memory = list;
-  await saveSettings(next);
-}
+const saveMem = list => saveAiLists({ memory: list });
 // Used by the "/" menu in the chat box
 export const getSkills = () => skillsList();
 export async function putSkill(k, oldName) {
+  await aiListsReady();
   const list = skillsList().slice();
   const name = String(k.name || '').trim().slice(0, 60);
   const triggers = (k.triggers || []).map(t => String(t || '').trim().slice(0, 80)).filter(Boolean).slice(0, 6);
@@ -384,7 +377,7 @@ export async function putSkill(k, oldName) {
   if (i >= 0) list[i] = item; else { if (list.length >= 30) throw new Error('full'); list.push(item); }
   await saveSkills(list);
 }
-export async function dropSkill(name) { await saveSkills(skillsList().filter(x => nrm(x.name) !== nrm(name))); }
+export async function dropSkill(name) { await aiListsReady(); await saveSkills(skillsList().filter(x => nrm(x.name) !== nrm(name))); }
 const PRIORITIES = ['low', 'medium', 'high', 'critical'];
 const nrm = s => String(s ?? '').toLowerCase().normalize('NFKC').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 const bare = s => nrm(s).replace(/^ال/, '');
@@ -738,6 +731,7 @@ const TOOLS = {
   },
 
   async manage_skill(a, undo) {
+    await aiListsReady();
     const list = skillsList().slice();
     const key = nrm(a.name || '');
     const i = list.findIndex(k => nrm(k.name) === key || (a.skill_id && `k${list.indexOf(k) + 1}` === String(a.skill_id).toLowerCase()));
@@ -782,6 +776,7 @@ const TOOLS = {
   },
 
   async remember(a, undo) {
+    await aiListsReady();
     const list = memList().slice();
     let gone = null, added = null;                 // for Undo
     const idx = a.memory_id ? Number(String(a.memory_id).replace(/\D/g, '')) - 1 : -1;
