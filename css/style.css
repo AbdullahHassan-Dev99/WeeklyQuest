@@ -206,8 +206,9 @@ body {
 .auth-overlay {
   position: fixed; inset: 0; z-index: 999;
   display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at 20% 50%, var(--orb1, rgba(124,58,237,0.18)) 0%, transparent 60%),
-              radial-gradient(ellipse at 80% 20%, var(--orb2, rgba(34,211,238,0.12)) 0%, transparent 55%),
+  /* the same pixel grid as the pages, in the theme's own colour */
+  background: linear-gradient(rgba(255,255,255,0.024) 1px, transparent 1px) 0 0 / 16px 16px,
+              linear-gradient(90deg, rgba(255,255,255,0.024) 1px, transparent 1px) 0 0 / 16px 16px,
               var(--bg-base);
 }
 .auth-bg-orbs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
