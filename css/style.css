@@ -414,7 +414,7 @@ body {
   background: rgba(34,211,238,0.1); border: 1px solid rgba(34,211,238,0.25);
   padding: 2px 8px; border-radius: 99px;
 }
-.task-time { font-size: 0.78rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+.task-time { font-size: 0.78rem; color: var(--text-muted); font-family: 'JetBrains Mono', 'Cairo', monospace; }
 .task-cat-badge { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.05em; }
 .task-prio-badge { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
 .task-xp-badge { font-size: 0.75rem; color: var(--neon-gold); font-weight: 700; }
@@ -471,7 +471,7 @@ body {
 .level-row.current-level { background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border); }
 .level-num { font-size: 0.78rem; font-weight: 700; color: var(--text-muted); width: 56px; }
 .level-name { font-size: 0.88rem; font-weight: 600; flex: 1; }
-.level-xp-req { font-size: 0.75rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+.level-xp-req { font-size: 0.75rem; color: var(--text-muted); font-family: 'JetBrains Mono', 'Cairo', monospace; }
 .achievements-section { margin-bottom: 24px; }
 .section-heading { font-size: 1.1rem; font-weight: 700; margin-bottom: 16px; }
 .badges-grid { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -500,11 +500,11 @@ body {
 .partner-card h3 { font-size: 1.2rem; font-weight: 700; margin-bottom: 8px; }
 .partner-card-desc { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 20px; line-height: 1.5; }
 .invite-code-box { display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); border-radius: var(--radius-sm); padding: 12px 20px; margin-bottom: 10px; }
-.code-text { font-family: 'JetBrains Mono', monospace; font-size: 1.3rem; font-weight: 700; color: var(--accent-light); letter-spacing: 0.15em; }
+.code-text { font-family: 'JetBrains Mono', 'Cairo', monospace; font-size: 1.3rem; font-weight: 700; color: var(--accent-light); letter-spacing: 0.15em; }
 .copy-btn { background: none; border: none; cursor: pointer; font-size: 1.2rem; transition: transform 0.2s; }
 .copy-btn:hover { transform: scale(1.2); }
 .code-hint { font-size: 0.78rem; color: var(--text-muted); }
-.code-input { text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 1rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.code-input { text-align: center; font-family: 'JetBrains Mono', 'Cairo', monospace; font-size: 1rem; letter-spacing: 0.1em; text-transform: uppercase; }
 .partner-progress { margin-top: 8px; }
 .partner-profile { display: flex; align-items: center; gap: 16px; padding: 16px 24px; margin-bottom: 20px; }
 .partner-avatar { width: 52px; height: 52px; border-radius: 50%; background: var(--btn-grad); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.2rem; }
@@ -795,7 +795,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'JetBrains Mono', 'Cairo', monospace;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--neon-cyan);
@@ -976,7 +976,7 @@ body {
 }
 .time-label {
   padding: 12px 14px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'JetBrains Mono', 'Cairo', monospace;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-muted);
@@ -1053,7 +1053,7 @@ body {
   flex: 1;
 }
 .t-quest-time {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'JetBrains Mono', 'Cairo', monospace;
   font-size: 0.75rem;
   color: var(--neon-cyan);
 }
@@ -1206,7 +1206,7 @@ button.link { background: none; border: none; padding: 0; font: inherit; font-si
   padding: 4px 12px; border-radius: 99px; font-size: 0.82rem; font-weight: 700; color: var(--neon-orange); white-space: nowrap;
 }
 .timer-pill {
-  font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; font-weight: 700; direction: ltr;
+  font-family: 'JetBrains Mono', 'Cairo', monospace; font-size: 0.82rem; font-weight: 700; direction: ltr;
   padding: 4px 12px; border-radius: 99px; cursor: pointer; color: #fff;
   background: var(--btn-grad); border: none; box-shadow: 0 2px 12px var(--accent-glow); animation: pulse 2s ease-in-out infinite;
 }
@@ -1234,7 +1234,7 @@ button.link { background: none; border: none; padding: 0; font: inherit; font-si
 .timer-mode { padding: 7px 14px; border-radius: var(--radius-sm); border: none; background: transparent; color: var(--text-muted); font-family: inherit; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.2s var(--ease); }
 .timer-mode.active { background: var(--btn-grad); color: #fff; }
 .timer-mode:disabled:not(.active) { opacity: 0.4; cursor: not-allowed; }
-.timer-time { font-family: 'JetBrains Mono', monospace; font-size: clamp(3rem, 10vw, 4.6rem); font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 10px; line-height: 1; }
+.timer-time { font-family: 'JetBrains Mono', 'Cairo', monospace; font-size: clamp(3rem, 10vw, 4.6rem); font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 10px; line-height: 1; }
 .timer-card[data-mode="short"] .timer-time, .timer-card[data-mode="long"] .timer-time { color: var(--neon-green); }
 .timer-track { height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; max-width: 420px; margin: 0 auto 12px; }
 .timer-progress { height: 100%; width: 0; background: var(--btn-grad); border-radius: 99px; transition: width 0.5s linear; }
@@ -1336,7 +1336,7 @@ button.link { background: none; border: none; padding: 0; font: inherit; font-si
 .study-pick-item.done .study-pick-name { text-decoration: line-through; color: var(--text-muted); }
 .study-pick-plus { color: var(--accent-light); font-weight: 800; }
 .study-pick-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.study-pick-meta { font-size: 0.76rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+.study-pick-meta { font-size: 0.76rem; color: var(--text-muted); font-family: 'JetBrains Mono', 'Cairo', monospace; }
 
 /* ── Exams, folded away ── */
 .exams-fold { padding: 0; }
@@ -1612,7 +1612,7 @@ button.link { background: none; border: none; padding: 0; font: inherit; font-si
 .wk-task .table-check { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; }
 .wk-task-body { display: flex; flex-direction: column; min-width: 0; }
 .wk-task-name { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.3; }
-.wk-task-meta { font-size: 0.7rem; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-task-meta { font-size: 0.7rem; opacity: 0.7; line-height: 1.35; }      /* wraps: the PM must never be cut off */
 .week-grid > div { min-width: 0; }
 /* The rest of a long task, in the hours after the one it starts in */
 .wk-cont {
@@ -1797,7 +1797,7 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
 .adm-user { display: flex; align-items: center; gap: 8px; }
 .adm-name { font-weight: 600; }
 .adm-you { font-size: 0.7rem; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,0.08); color: var(--text-secondary); }
-.adm-email { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; color: var(--text-secondary); }
+.adm-email { font-family: 'JetBrains Mono', 'Cairo', monospace; font-size: 0.82rem; color: var(--text-secondary); }
 .adm-pass { color: var(--text-muted); letter-spacing: 2px; cursor: help; }
 .adm-role-sel { padding: 6px 10px; font-size: 0.85rem; min-width: 120px; }
 .adm-role.owner { font-size: 0.8rem; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: rgba(251,191,36,0.12); color: var(--neon-gold); }
@@ -1817,7 +1817,7 @@ button.topbar-brand.is-admin:hover .logo-weekly { color: var(--accent-light); }
   position: absolute; top: -30px; inset-inline-start: 70px; z-index: 11;
   padding: 3px 9px; border-radius: 6px; white-space: nowrap;
   background: var(--neon-red); color: #fff; font-size: 0.75rem; font-weight: 700;
-  font-family: 'JetBrains Mono', monospace; direction: ltr;
+  font-family: 'JetBrains Mono', 'Cairo', monospace; direction: ltr;
   opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s; pointer-events: none;
 }
 .current-time-marker:hover .now-tip { opacity: 1; transform: none; }
@@ -2486,7 +2486,7 @@ input[type="text"], input[type="search"], textarea { unicode-bidi: plaintext; }
 
 /* Chat: math, code and small tables */
 .ai-bubble pre { margin: 6px 0; padding: 8px 10px; overflow-x: auto; background: var(--bg-base); border: 2px solid var(--px-ink); font: 400 0.8rem/1.55 'JetBrains Mono', monospace; text-align: left; white-space: pre; }
-.ai-bubble code { font-family: 'JetBrains Mono', monospace; }
+.ai-bubble code { font-family: 'JetBrains Mono', 'Cairo', monospace; }
 .ai-math { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; unicode-bidi: isolate; padding: 1px 0; }
 .ai-math-big { display: block; margin: 6px 0; text-align: center; }
 .ai-math .katex-display { margin: 0; }

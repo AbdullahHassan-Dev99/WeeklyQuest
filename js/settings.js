@@ -4,7 +4,7 @@
 // The assistant's memory and saved commands are private and saved apart (watchAiLists).
 import { db } from './firebase-config.js';
 import { doc, setDoc, updateDoc, onSnapshot, writeBatch, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { t, setLang, getLang } from './i18n.js';
+import { t, setLang, getLang, clock } from './i18n.js';
 import { store, emit, lsGet, lsSet, lsDel, saved } from './store.js';
 
 export const DEFAULT_SETTINGS = {
@@ -217,13 +217,14 @@ export function calcLevel(xp) {
 // ══════════════════════════════════════════════════════
 //  SETTINGS MODAL (built from a schema)
 // ══════════════════════════════════════════════════════
+const hourOptions = () => Array.from({ length: 24 }, (_, h) => [h, clock(`${h}:00`)]);      // made when the window opens, in its language
 const SCHEMA = [
   { sec: 'secGeneral', fields: [
     { path: 'language', type: 'select', label: 'setLanguage', options: [['en', 'English'], ['ar', 'العربية']] },
     { path: 'weekStart', type: 'select', label: 'setWeekStart', num: true, options: [[6, 'sat'], [0, 'sun'], [1, 'mon']] },
     { path: 'defaultView', type: 'select', label: 'setDefaultView', options: [['table', 'viewTable'], ['timetable', 'viewTimetable'], ['week', 'viewWeek']] },
-    { path: 'timetable.startHour', type: 'number', label: 'setTtStart', min: 0, max: 23 },
-    { path: 'timetable.endHour', type: 'number', label: 'setTtEnd', min: 0, max: 23 },
+    { path: 'timetable.startHour', type: 'select', label: 'setTtStart', num: true, options: hourOptions },
+    { path: 'timetable.endHour', type: 'select', label: 'setTtEnd', num: true, options: hourOptions },
   ]},
   { sec: 'secXp', fields: [
     { path: 'xp.low', type: 'number', label: 'setXpLow', min: 0, max: 10000 },
@@ -295,7 +296,7 @@ function fieldHtml(f, value) {
     return `<label class="set-check"><input type="checkbox" id="${id}" ${value ? 'checked' : ''}/> <span>${t(f.label)}</span></label>`;
   }
   if (f.type === 'select') {
-    const opts = f.options.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${t(l)}</option>`).join('');
+    const opts = (typeof f.options === 'function' ? f.options() : f.options).map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${t(l)}</option>`).join('');
     return `<div class="input-group">${label}<select id="${id}" class="select-field">${opts}</select></div>`;
   }
   if (f.type === 'list') {

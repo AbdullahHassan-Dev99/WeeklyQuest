@@ -5,7 +5,7 @@
 //  that can read the user's real numbers and offer buttons.
 // ═══════════════════════════════════════════════════════
 import { store } from './store.js';
-import { arCount } from './i18n.js';
+import { arCount, clock } from './i18n.js';
 const B = (n, word) => '<b>' + arCount(+n || 0, word, false, '</b>');        // "<b>5</b> أيام"
 const E = (n, word) => `<b>${n}</b> ${word}${+n === 1 ? '' : 's'}`;            // "<b>5</b> days"
 import { settings, calcLevel, levelsList } from './settings.js';
@@ -229,8 +229,8 @@ Whenever you're unsure, ask me <b>what should I do now?</b>`,
     id: 'notif',
     k: 'اشعارات:3, الاشعارات:3, اشعار:3, تنبيه:3, تنبيهات:3, فكرني:1, يفكرني:2, notification:3, notifications:3, reminder:2, reminders:2, alert:2',
     a: L => L === 'ar'
-      ? `فعّل الإشعارات من القايمة: حروف اسمك فوق ← <b>🔔 تفعيل الإشعارات</b> (والمتصفح هيطلب إذن). بعدها، والموقع مفتوح، هفكرك قبل كل مهمة بـ ${B(settings.notifications.taskLeadMin, 'دقيقة')}، وبالامتحانات، وتذكير يومي الساعة <b>${settings.notifications.dailyReminderTime}</b>. وتظبط كل ده من الإعدادات.`
-      : `Turn on notifications from the menu: your initials at the top → <b>🔔 Enable notifications</b> (your browser will ask). Then, while the site is open, I remind you <b>${settings.notifications.taskLeadMin}</b> min before tasks, about exams, and daily at <b>${settings.notifications.dailyReminderTime}</b>. Adjust it all in Settings.`,
+      ? `فعّل الإشعارات من القايمة: حروف اسمك فوق ← <b>🔔 تفعيل الإشعارات</b> (والمتصفح هيطلب إذن). بعدها، والموقع مفتوح، هفكرك قبل كل مهمة بـ ${B(settings.notifications.taskLeadMin, 'دقيقة')}، وبالامتحانات، وتذكير يومي الساعة <b>${clock(settings.notifications.dailyReminderTime, L)}</b>. وتظبط كل ده من الإعدادات.`
+      : `Turn on notifications from the menu: your initials at the top → <b>🔔 Enable notifications</b> (your browser will ask). Then, while the site is open, I remind you <b>${settings.notifications.taskLeadMin}</b> min before tasks, about exams, and daily at <b>${clock(settings.notifications.dailyReminderTime, L)}</b>. Adjust it all in Settings.`,
     b: L => [{ label: L === 'ar' ? '🔔 فعّل الإشعارات' : '🔔 Turn on', run: click('notif-btn') }],
   },
   {

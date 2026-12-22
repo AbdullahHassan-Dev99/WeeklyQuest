@@ -7,7 +7,7 @@
 import { store, on } from './store.js';
 import { settings, calcLevel, saveSettings } from './settings.js';
 const calcLevelNum = xp => calcLevel(xp).level;
-import { getLang, fillText, arCount } from './i18n.js';
+import { getLang, fillText, arCount, clock } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
@@ -487,17 +487,14 @@ function findTasks(query, { dateKey = null, preferPending = false } = {}) {
 // ══════════════════════════════════════════════════════
 //  FORMATTING
 // ══════════════════════════════════════════════════════
-const loc = () => (L === 'ar' ? 'ar-EG' : 'en-US');
+const loc = () => (L === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US');      // the same digits as the pages: 22, not ٢٢
 function fmtDay(iso) {
   const today = todayISO();
   if (iso === today) return tr('today');
   if (iso === addDays(today, 1)) return tr('tomorrow');
   return parseISODate(iso).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' });
 }
-const fmtClock = hhmm => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return new Date(2000, 0, 1, h, m).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
-};
+const fmtClock = hhmm => clock(hhmm, L);
 function whenText(task) {
   let s = fmtDay(toISODate(task.dateKey));
   if (task.startTime && task.endTime) s += ' ' + tr('from', { a: fmtClock(task.startTime), b: fmtClock(task.endTime) });
@@ -1053,7 +1050,7 @@ function chatReply(id) {
     if (s0 && s0.mode === 'focus' && s0.status !== 'idle') return finishStudy();
     return say(fill(pick(T2.no)));
   }
-  if (id === 'time') return say(fill(pick(T2.time), { time: new Date().toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' }) }));
+  if (id === 'time') return say(fill(pick(T2.time), { time: fmtClock(`${new Date().getHours()}:${new Date().getMinutes()}`) }));
   if (id === 'date') return say(fill(pick(T2.date), { date: new Date().toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }));
   if (id === 'me') {
     const xp = store.profile?.totalXP || 0, s = computeStreak().streak;

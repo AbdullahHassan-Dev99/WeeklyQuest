@@ -129,7 +129,7 @@ const DICT = {
     badLink: 'That doesn\'t look like a link', uploading: 'Uploading {i}/{n}… {pct}%', openFailed: 'Couldn\'t open the file: {msg}', fileMissing: 'it was deleted',
     removeAtt: 'Remove', notSavedYet: 'not saved yet', attCount: '{n} files/links',
     setLanguage: 'Language', setWeekStart: 'Week starts on', setDefaultView: 'Default schedule view',
-    setTtStart: 'Week view: first hour (0–23)', setTtEnd: 'Week view: last hour (0–23)',
+    setTtStart: 'Week view: first hour', setTtEnd: 'Week view: last hour',
     setXpLow: 'XP for Low priority', setXpMedium: 'XP for Medium priority', setXpHigh: 'XP for High priority', setXpCritical: 'XP for Critical priority',
     setStars: 'Daily XP needed for 1–5 stars (comma separated)', setLevels: 'Total XP needed for levels 1–10 (comma separated)',
     setFocus: 'Focus length (min)', setShort: 'Short break (min)', setLong: 'Long break (min)', setLongEvery: 'Long break after N sessions',
@@ -324,7 +324,7 @@ const DICT = {
     badLink: 'ده مش شكل لينك', uploading: 'بيرفع {i}/{n}… {pct}%', openFailed: 'مش عارف أفتح الملف: {msg}', fileMissing: 'اتمسح',
     removeAtt: 'شيل', notSavedYet: 'لسه متحفظش', attCount: '{n} ملفات/لينكات',
     setLanguage: 'اللغة', setWeekStart: 'الأسبوع بيبدأ يوم', setDefaultView: 'شكل الجدول الافتراضي',
-    setTtStart: 'عرض الأسبوع: أول ساعة (0–23)', setTtEnd: 'عرض الأسبوع: آخر ساعة (0–23)',
+    setTtStart: 'عرض الأسبوع: أول ساعة', setTtEnd: 'عرض الأسبوع: آخر ساعة',
     setXpLow: 'XP للأولوية القليلة', setXpMedium: 'XP للأولوية المتوسطة', setXpHigh: 'XP للأولوية العالية', setXpCritical: 'XP للأولوية الحرجة',
     setStars: 'XP اليوم المطلوب لـ 1–5 نجوم (افصل بفاصلة)', setLevels: 'مجموع XP المطلوب لليفلات 1–10 (افصل بفاصلة)',
     setFocus: 'مدة التركيز (دقيقة)', setShort: 'راحة قصيرة (دقيقة)', setLong: 'راحة طويلة (دقيقة)', setLongEvery: 'راحة طويلة بعد كام جلسة',
@@ -407,6 +407,24 @@ try { lang = localStorage.getItem('wq_lang') === 'ar' ? 'ar' : 'en'; } catch (e)
 
 export function getLang() { return lang; }
 export function locale() { return lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US'; }
+
+// ── Clock times. Saved as "18:05", always shown as "6:05 PM" (in Arabic "6:05 م") ──
+const HALF = { en: ['AM', 'PM'], ar: ['ص', 'م'] };
+const NB = '\u00A0';                                      // keeps "6:05" and "PM" on one line
+function clockParts(hhmm, lng) {
+  const [, h, m] = /^(\d{1,2}):(\d{1,2})/.exec(hhmm ?? '') || [];
+  return h ? { t: `${h % 12 || 12}:${m.padStart(2, '0')}`, half: HALF[lng === 'ar' ? 'ar' : 'en'][h % 24 < 12 ? 0 : 1] } : null;
+}
+export function clock(hhmm, lng = lang) {
+  const c = clockParts(hhmm, lng);
+  return c ? c.t + NB + c.half : '';
+}
+/** Start and end: "6:00 – 7:30 PM", or "11:00 AM – 1:00 PM" when the halves differ. */
+export function clockRange(from, to, sep = ' – ', lng = lang) {
+  const a = clockParts(from, lng), b = clockParts(to, lng);
+  if (!a || !b) return clock(from, lng);
+  return `${a.t}${a.half === b.half ? '' : NB + a.half}${sep}${b.t}${NB}${b.half}`;
+}
 
 // Arabic nouns change with the number: يوم واحد، يومين، 5 أيام، 15 يوم
 const COUNTED = {

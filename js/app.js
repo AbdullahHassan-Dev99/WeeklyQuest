@@ -12,7 +12,7 @@ import {
   updateDoc, onSnapshot, serverTimestamp, deleteField,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { store, on, emit, lsGet, lsSet, saved } from './store.js';
-import { t, locale, dayNamesShort, applyStaticTranslations, getLang, setLang } from './i18n.js';
+import { t, locale, dayNamesShort, applyStaticTranslations, getLang, setLang, clock, clockRange } from './i18n.js';
 import {
   settings, applySettingsFromProfile, saveSettings, newAccountSettings, clearSettings, watchAiLists, xpFor, taskXP, starsFor, calcLevel, levelsList,
   openSettingsModal, setupSettingsModal,
@@ -138,8 +138,9 @@ function escapeHtml(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
-// A time range always reads start → end, also inside an Arabic (right-to-left) page
-const timeRange = (task, sep = ' → ') => `<bdi dir="ltr">${escapeHtml(task.startTime)}${task.endTime ? sep + escapeHtml(task.endTime) : ''}</bdi>`;
+// A time range reads start → end in the direction of the page: "6:00 → 7:30 PM", in Arabic "6:00 ← 7:30 م"
+const rtl = () => getLang() === 'ar';
+const timeRange = (task, sep = rtl() ? ' ← ' : ' → ') => `<bdi dir="${rtl() ? 'rtl' : 'ltr'}">${escapeHtml(task.endTime ? clockRange(task.startTime, task.endTime, sep) : clock(task.startTime))}</bdi>`;
 const plusXP = xp => `<span class="table-xp-pill" dir="ltr">+${xp} XP</span>`;
 
 const renderStars = (count, max = 5) => '⭐'.repeat(Math.max(0, Math.min(max, count))) + '☆'.repeat(Math.max(0, max - count));
@@ -792,7 +793,7 @@ function renderScheduleTable() {
 }
 
 // ──── VIEW 2: HOURLY TIMETABLE ────
-const formatHourLabel = h => new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+const formatHourLabel = h => clock(`${h}:00`);
 
 function renderTimetableGrid() {
   const grid = $('timetable-grid');
@@ -869,7 +870,7 @@ function renderTimetableGrid() {
 let shownHour = -1;       // the hour the grid on screen was drawn for
 function placeNowLine(marker) {
   const now = new Date();
-  const time = now.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+  const time = clock(`${now.getHours()}:${now.getMinutes()}`);
   marker.style.top = `${(now.getMinutes() / 60) * 100}%`;
   marker.firstChild.textContent = time;
   marker.title = t('nowIs', { time });
@@ -891,8 +892,8 @@ function createContinueChip(task) {
   chip.dataset.priority = v.prio;
   const cat = categories.find(c => c.id === task.categoryId);
   if (cat?.color) chip.style.setProperty('--cont-color', cat.color);
-  chip.innerHTML = `<span class="tt-continue-name">↳ <bdi>${escapeHtml(task.name)}</bdi></span><span class="tt-continue-time">${t('until', { time: `<bdi dir="ltr">${escapeHtml(task.endTime)}</bdi>` })}</span>`;
-  chip.title = `${task.name}\n${t('until', { time: task.endTime })}`;
+  chip.innerHTML = `<span class="tt-continue-name">↳ <bdi>${escapeHtml(task.name)}</bdi></span><span class="tt-continue-time">${t('until', { time: `<bdi dir="${rtl() ? 'rtl' : 'ltr'}">${escapeHtml(clock(task.endTime))}</bdi>` })}</span>`;
+  chip.title = `${task.name}\n${t('until', { time: clock(task.endTime) })}`;
   chip.addEventListener('click', e => { e.stopPropagation(); openEditTask(task); });
   return chip;
 }
@@ -989,7 +990,7 @@ function weekContinueChip(task) {
   chip.className = `wk-cont ${task.done ? 'done' : ''}`;
   chip.dataset.priority = taskView(task).prio;
   chip.innerHTML = `<div class="wk-cont-name" dir="auto">${escapeHtml(task.name)}</div>`;
-  chip.title = `${task.name}\n${t('until', { time: task.endTime })}`;
+  chip.title = `${task.name}\n${t('until', { time: clock(task.endTime) })}`;
   chip.addEventListener('click', () => openEditTask(task));
   return chip;
 }

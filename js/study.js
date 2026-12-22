@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { store, on, emit, lsGet, lsSet, saved } from './store.js';
 import { settings, saveSettings } from './settings.js';
-import { t, locale, getLang } from './i18n.js';
+import { t, locale, getLang, clock } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, startOfWeek, weekDays } from './dates.js';
 import { notify, beep } from './notify.js';
 
@@ -848,7 +848,7 @@ function renderExams() {
         <div class="exam-title">${esc(e.title)}</div>
         <div class="exam-meta">
           ${subj ? `<span class="table-cat-badge" style="background:${subj.color}22;color:var(--text-primary);border:1px solid ${subj.color}66"><span class="cat-dot" style="background:${subj.color}"></span>${esc(subj.name)}</span>` : ''}
-          <span>📅 ${esc(when)}${e.time ? ' · ⏰ ' + esc(e.time) : ''}</span>
+          <span>📅 ${esc(when)}${e.time ? ' · ⏰ ' + esc(clock(e.time)) : ''}</span>
         </div>
         ${e.notes ? `<div class="exam-notes">${esc(e.notes)}</div>` : ''}
       </div>
@@ -1016,7 +1016,7 @@ function renderPickList() {
     const b = document.createElement('button');
     b.className = `study-pick-item ${tk.done ? 'done' : ''}`;
     b.innerHTML = `<span class="study-pick-plus">+</span><span class="study-pick-name" dir="auto">${esc(tk.name)}</span>
-      <span class="study-pick-meta">${studyRange === 'week' ? esc(fmtDay(toISODate(tk.dateKey), { weekday: 'short' })) + ' ' : ''}${tk.startTime ? esc(tk.startTime) : ''}</span>`;
+      <span class="study-pick-meta">${studyRange === 'week' ? esc(fmtDay(toISODate(tk.dateKey), { weekday: 'short' })) + ' ' : ''}${tk.startTime ? esc(clock(tk.startTime)) : ''}</span>`;
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
