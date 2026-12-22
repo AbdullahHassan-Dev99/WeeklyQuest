@@ -277,6 +277,33 @@ async function callWorker(messages, retried = false) {
   return data;
 }
 
+/** Voice typing: the AI writes down a short recording (WAV, base64). Nothing is kept or answered. */
+export async function transcribe(wav, lng, retried = false) {
+  const url = workerUrl(), user = auth.currentUser;
+  if (!url) throw new ClaudeError('config', 'no worker link');
+  if (!user) throw new ClaudeError('auth', 'signed out');
+  const token = await user.getIdToken(retried);
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 50_000);
+  let r, data = null;
+  try {
+    r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ audio: { format: 'wav', data: wav }, lang: lng === 'en' ? 'en' : 'ar' }),
+      signal: ctrl.signal,
+    });
+    data = await r.json().catch(() => null);
+  } catch (e) {
+    throw new ClaudeError(ctrl.signal.aborted ? 'timeout' : 'network', e.message);
+  } finally { clearTimeout(timer); }
+  if (r.status === 401 && !retried) return transcribe(wav, lng, true);
+  if (!r.ok || typeof data?.text !== 'string') {
+    const er = data?.error || {};
+    throw new ClaudeError(er.type || 'other', er.message || `HTTP ${r.status}`, { status: er.status || r.status });
+  }
+  return data.text.trim();
+}
+
 // ══════════════════════════════════════════════════════
 //  WHAT CLAUDE SEES: the app's state, added to each message
 // ══════════════════════════════════════════════════════

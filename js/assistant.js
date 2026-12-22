@@ -11,8 +11,9 @@ import { getLang, fillText, arCount, clock } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
-import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped, pauseTurn, getChatState, setChatState } from './assistant-claude.js';
-import { loadChats, saveChat, deleteChat, snapshotHtml, canListen, listen, stopListening, isListening } from './ai-extras.js';
+import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped, pauseTurn, getChatState, setChatState, transcribe } from './assistant-claude.js';
+import { loadChats, saveChat, deleteChat, snapshotHtml } from './ai-extras.js';
+import { canListen, listen, stopListening, cancelListening, isListening, isWriting, voiceWaits, voiceLang, IOS } from './voice.js';
 import { renderMath } from './ai-pdf.js';
 import { readAttachment, smallPicture, FileError, ACCEPT as FILE_ACCEPT, MAX_FILES, MAX_FILE_MB } from './ai-files.js';
 import { funInit, funRoute, gameTurn, endGame, gamesMenu, notUnderstood, teachRoute, aliasOf, loadReminders, stopReminders, remindIn, randomFact } from './assistant-fun.js';
@@ -26,7 +27,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const TX = {
   en: {
     hist: 'History', histTitle: '🕘 Chat history', histEmpty: 'No saved chats yet.', histNew: '➕ New chat', histBack: '← Back', histDel: 'Delete', histDelAsk: 'Delete this chat?', histNote: 'Chats are kept on this device.', newChat: 'New chat',
-    mic: 'Speak — it keeps listening until you tap again', micLang: 'Voice language: tap to switch Arabic / English', micNo: 'Voice typing doesn\'t work in this browser. Use Chrome or Edge.', micDenied: 'Allow the microphone for this site (the 🔒 icon next to the address) and try again.', micErr: 'Couldn\'t hear you ({e}). Try again.', listening: 'Listening… speak now',
+    mic: 'Speak — it keeps listening until you tap again', micLang: 'Voice language: tap to switch Arabic / English', micNo: 'The microphone doesn\'t work in this browser. Open the site in Chrome or Safari itself, not inside another app.', micDenied: 'Allow the microphone for this site (the 🔒 icon next to the address) and try again.', micErr: 'Couldn\'t hear you ({e}). Try again.', listening: 'Listening… speak now',
+    micDeniedIos: 'The iPhone is blocking the microphone. In Settings, open Safari (or Chrome, if you use it), turn on Microphone, then come back and try again.',
+    micWriting: 'Writing what you said…', micNothing: 'I didn\'t hear any words 🎤 Move closer to the mic and try again.',
+    micSilent: 'The mic is open but no sound is coming in. End any call or app that uses the mic, then try again.',
+    micBusy: 'Another app or a call is using the mic. Close it and try again.', micNone: 'I can\'t find a microphone on this device.',
+    micNeedsAi: 'Voice typing here needs the AI. Turn it on in ⚙️ Settings.', micWrite: 'I heard you but couldn\'t write it: {why}.',
     aiStop: 'Stop', aiBusy: '⏳ The AI is busy right now. Tap “Try again” in a bit (your message and files are kept).', aiFailed: '⚠️ {why}.', aiRetry: '🔁 Try again',
     slashCreate: 'Create skill', slashCreateSub: 'Save a command the assistant will remember', slashNone: 'No skill called that. Pick “Create skill” to make one.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ Edit skill', skIntro: 'A <b>skill</b> is a saved command. Give it a name, the words you\'ll say, and what the assistant should do. Later just type <b>/</b> and pick it, or say its words.',
@@ -114,7 +120,12 @@ Days: today, tomorrow, Saturday, next week, in 3 days, 20/12. Times: at 5, 5pm, 
   },
   ar: {
     hist: 'السجل', histTitle: '🕘 المحادثات القديمة', histEmpty: 'مفيش محادثات محفوظة لسه.', histNew: '➕ محادثة جديدة', histBack: '→ رجوع', histDel: 'امسح', histDelAsk: 'تمسح المحادثة دي؟', histNote: 'المحادثات محفوظة على الجهاز ده.', newChat: 'محادثة جديدة',
-    mic: 'اتكلم — بيفضل يسمع لحد ما تدوس تاني', micLang: 'لغة الصوت: دوس عشان تبدل عربي / English', micNo: 'الكلام بالصوت مش شغال في المتصفح ده. استعمل Chrome أو Edge.', micDenied: 'اسمح للمايك في الموقع (علامة 🔒 جنب العنوان) وجرب تاني.', micErr: 'مسمعتكش ({e}). جرب تاني.', listening: 'بسمعك… اتكلم',
+    mic: 'اتكلم — بيفضل يسمع لحد ما تدوس تاني', micLang: 'لغة الصوت: دوس عشان تبدل عربي / English', micNo: 'المايك مش شغال في المتصفح ده. افتح الموقع من Chrome أو Safari نفسه، مش من جوه تطبيق تاني.', micDenied: 'اسمح للمايك في الموقع (علامة 🔒 جنب العنوان) وجرب تاني.', micErr: 'مسمعتكش ({e}). جرب تاني.', listening: 'بسمعك… اتكلم',
+    micDeniedIos: 'الآيفون مانع المايك. من الإعدادات افتح Safari (أو Chrome لو بتستعمله) وشغّل Microphone، وارجع جرب تاني.',
+    micWriting: 'بكتب اللي قلته…', micNothing: 'مسمعتش كلام 🎤 قرّب من المايك وجرب تاني.',
+    micSilent: 'المايك مفتوح بس مفيش صوت واصل. اقفل أي مكالمة أو تطبيق بيستعمل المايك وجرب تاني.',
+    micBusy: 'فيه مكالمة أو تطبيق تاني بيستعمل المايك. اقفله وجرب تاني.', micNone: 'مش لاقي مايك في الجهاز ده.',
+    micNeedsAi: 'الكلام بالصوت هنا محتاج الـ AI. شغّله من ⚙️ الإعدادات.', micWrite: 'سمعتك بس معرفتش أكتبها: {why}.',
     aiStop: 'وقّف', aiBusy: '⏳ الـ AI عليه ضغط دلوقتي. دوس “جرب تاني” كمان شوية (رسالتك وملفاتك محفوظين).', aiFailed: '⚠️ {why}.', aiRetry: '🔁 جرب تاني',
     slashCreate: 'Create skill', slashCreateSub: 'احفظ أمر المساعد يفتكره', slashNone: 'مفيش skill بالاسم ده. اختار “Create skill” عشان تعمل واحد.',
     skTitle: '✨ Create skill', skEditTitle: '✏️ تعديل skill', skIntro: 'الـ <b>skill</b> أمر محفوظ: تديله اسم، والكلام اللي هتقوله، والمساعد يعمل إيه. بعد كده اكتب <b>/</b> واختاره، أو قول كلامه.',
@@ -3307,30 +3318,61 @@ function showHistory() {
 let micLang = (() => { try { return localStorage.getItem('wq_mic_lang2') || ''; } catch (e) { return ''; } })();
 function micLangNow() { return micLang || 'ar'; }     // Arabic by default; the ع / EN button switches
 function paintMic() {
+  const mic = $('ai-mic'), writing = isWriting();
   $('ai-mic-lang').textContent = micLangNow() === 'ar' ? 'ع' : 'EN';
-  $('ai-mic').classList.toggle('is-on', isListening());
+  mic.classList.toggle('is-on', isListening());
+  mic.classList.toggle('is-writing', writing);
+  mic.textContent = writing ? '✍️' : '🎤';
+  mic.setAttribute('aria-pressed', String(isListening()));
+  $('ai-input').placeholder = writing ? tr('micWriting') : isListening() ? tr('listening') : tr('ph');
 }
 let micSession = 0;
+let sendWhenHeard = false;          // Send was pressed while the last words are still being written
+/** Put more words after what's already in the box. */
+function addToInput(t) {
+  const inp = $('ai-input'), now = inp.value.replace(/\s+$/, '');
+  setInput(now ? now + ' ' + t : t);
+  inp.scrollTop = inp.scrollHeight;
+}
 function toggleMic() {
-  if (isListening()) { stopListening(); return; }
+  if (isListening()) { stopListening(); paintMic(); return; }
+  if (isWriting()) return;                                    // the last words are on their way
   if (!canListen) { say(esc(tr('micNo'))); return; }
-  const inp = $('ai-input');
-  const before = inp.value;
+  const inp = $('ai-input'), before = inp.value;
   const session = ++micSession;
-  inp.placeholder = tr('listening');
+  const mine = fn => (...a) => { if (session === micSession) fn(...a); };
   listen(micLangNow(), {
-    onText: t => { if (session !== micSession) return; setInput((before ? before + ' ' : '') + t); inp.scrollTop = inp.scrollHeight; },
-    onEnd: t => {
-      inp.placeholder = tr('ph'); paintMic();
-      if (t && session === micSession) inp.focus();        // just writes it; you press Send yourself
-    },
-    onError: e => { inp.placeholder = tr('ph'); setTimeout(paintMic, 50); say(esc(e === 'not-allowed' || e === 'service-not-allowed' ? tr('micDenied') : tr('micErr', { e }))); },
+    write: claudeReady() ? transcribe : null,
+    onStart: mine(paintMic),
+    onState: mine(paintMic),
+    onLevel: mine(v => $('ai-mic').style.setProperty('--loud', v.toFixed(2))),
+    onText: mine(t => { setInput((before ? before + ' ' : '') + t); inp.scrollTop = inp.scrollHeight; }),
+    onPiece: mine(addToInput),
+    onEnd: mine(() => {
+      paintMic();
+      if (sendWhenHeard) { sendWhenHeard = false; sendBox(); return; }
+      if (inp.value && canHover()) inp.focus();               // just writes it; you press Send yourself
+    }),
+    onError: mine((code, info = {}) => { sendWhenHeard = false; paintMic(); micProblem(code, info); }),
   });
   paintMic();
 }
+/** Say what went wrong in words the user can act on. */
+function micProblem(code, { error, retry } = {}) {
+  if (code === 'write') {
+    const again = retry && { label: tr('aiRetry'), run: async () => {
+      try { const t = await retry(); if (t) addToInput(t); } catch (e) { micProblem('write', { error: e, retry }); }
+    } };
+    say(esc(tr('micWrite', { why: whyText(error, L) })), again ? [again] : []);
+    return;
+  }
+  const known = { unsupported: 'micNo', 'needs-ai': 'micNeedsAi', 'not-allowed': IOS ? 'micDeniedIos' : 'micDenied', 'service-not-allowed': 'micDenied',
+    'no-mic': 'micNone', 'audio-capture': 'micNone', 'mic-busy': 'micBusy', silent: 'micSilent', nothing: 'micNothing' }[code];
+  say(esc(known ? tr(known) : tr('micErr', { e: code })));
+}
 
 /** Mic off, and nothing it still hears goes into the box. */
-function stopMic() { if (isListening()) { micSession++; stopListening(); $('ai-input').placeholder = tr('ph'); } paintMic(); }
+function stopMic() { micSession++; sendWhenHeard = false; cancelListening(); paintMic(); }
 
 // Worth trying again by itself: the AI was busy, slow or out of reach for a moment
 const transient = e => e?.kind !== 'rate' && (['timeout', 'network', 'busy', 'overloaded', 'rate_limit'].includes(e?.kind)
@@ -3347,6 +3389,7 @@ function setSending(on) {
 function sendBox() {
   if (busy) return;
   if (filesReading) { sendWhenRead = true; return; }        // goes out as soon as the file is read
+  if (voiceWaits()) { sendWhenHeard = true; stopListening(); paintMic(); return; }      // …or as soon as the last words are written
   stopMic();
   const v = $('ai-input').value.trim();
   if (/^\/(create[\s-]?skill|skill)$/i.test(v)) { setInput(''); slashClose(); skillForm(); return; }
@@ -3472,7 +3515,6 @@ document.addEventListener('wq:ai-name', () => paintTitle());
 function applyUiText() {
   L = getLang() === 'ar' ? 'ar' : 'en';
   paintTitle();
-  $('ai-input').placeholder = tr('ph');
   const name = (id, k) => { $(id).title = tr(k); $(id).setAttribute('aria-label', tr(k)); };
   name('ai-clear', 'newChat'); name('ai-history', 'hist'); name('ai-close', 'close'); name('ai-fab', 'title');
   name('ai-attach', 'attach'); name('ai-mic', 'mic'); name('ai-mic-lang', 'micLang');
@@ -3543,8 +3585,7 @@ export function initAssistant() {
   $('ai-clear').addEventListener('click', newChat);
   $('ai-history').addEventListener('click', showHistory);
   $('ai-mic').addEventListener('click', toggleMic);
-  $('ai-mic-lang').addEventListener('click', () => { micLang = micLangNow() === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('wq_mic_lang2', micLang); } catch (e) {} paintMic(); $('ai-input').placeholder = micLang === 'ar' ? '🎤 عربي' : '🎤 English'; setTimeout(() => { if (!isListening()) $('ai-input').placeholder = tr('ph'); }, 1500); });
-  if (!canListen) { $('ai-mic').classList.add('hidden'); $('ai-mic-lang').classList.add('hidden'); }
+  $('ai-mic-lang').addEventListener('click', () => { micLang = micLangNow() === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('wq_mic_lang2', micLang); } catch (e) {} voiceLang(micLang); paintMic(); $('ai-input').placeholder = micLang === 'ar' ? '🎤 عربي' : '🎤 English'; setTimeout(paintMic, 1500); });
   paintMic();
   $('ai-form').addEventListener('submit', e => {
     e.preventDefault();

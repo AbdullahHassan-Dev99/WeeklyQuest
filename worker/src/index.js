@@ -5,7 +5,7 @@
 // be used for anything but this assistant. The tools run in the browser.
 import Anthropic from '@anthropic-ai/sdk';
 import { SYSTEM, TOOLS } from './prompt.js';
-import { askGemini, ProviderError } from './gemini.js';
+import { askGemini, transcribe, ProviderError } from './gemini.js';
 
 const GOOGLE_JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const MAX_BODY_CHARS = 12_000_000;      // room for a few pictures (base64)
@@ -14,6 +14,8 @@ const MAX_IMAGE_CHARS = 4_000_000;
 const MAX_MESSAGES = 160;
 const PER_MINUTE = 12;                    // messages per user per minute (per worker instance)
 const TOOLS_PER_MINUTE = 60;              // follow-up calls that only carry tool results back; one message can need several
+const VOICE_PER_MINUTE = 40;              // voice typing: one short recording per sentence
+const MAX_AUDIO_CHARS = 4_000_000;        // about a minute and a half
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TOOL_NAMES = new Set(TOOLS.map(t => t.name));
 // The system prompt is one cached block shared by every chat; the rest of
@@ -36,7 +38,7 @@ export default {
         // Health check: says whether the worker is set up, nothing more
         const prov = providerOf(env);
         return reply({ ok: true, provider: prov, model: prov === 'gemini' ? (env.GEMINI_MODEL || 'gemini (auto)') : modelOf(env),
-          key: prov === 'gemini' ? !!env.GEMINI_API_KEY : !!env.ANTHROPIC_API_KEY, users: String(env.ALLOW_ALL_USERS).toLowerCase() === 'true' ? 'all' : !!(env.ALLOWED_EMAILS || env.ALLOWED_UIDS) });
+          key: prov === 'gemini' ? !!env.GEMINI_API_KEY : !!env.ANTHROPIC_API_KEY, users: String(env.ALLOW_ALL_USERS).toLowerCase() === 'true' ? 'all' : !!(env.ALLOWED_EMAILS || env.ALLOWED_UIDS), voice: prov === 'gemini' });
       }
       if (request.method !== 'POST') throw new HttpError(405, 'method', 'Use POST.');
       if (request.headers.get('Origin') && !cors['Access-Control-Allow-Origin']) throw new HttpError(403, 'origin', 'This site is not in ALLOWED_ORIGINS.');
@@ -51,6 +53,15 @@ export default {
       if (raw.length > MAX_BODY_CHARS) throw new HttpError(413, 'too_long', 'This chat is too long. Clear it and start again.');
       let body;
       try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'bad_request', 'Body must be JSON.'); }
+      // ── Voice typing: write down a recording ──
+      if (body?.audio) {
+        if (provider !== 'gemini') throw new HttpError(400, 'no_voice', 'Voice typing needs PROVIDER = gemini.');
+        const a = body.audio;
+        // A WAV file in base64 always starts with "UklGR" (RIFF)
+        if (a.format !== 'wav' || !isStr(a.data, MAX_AUDIO_CHARS) || !/^UklGR[\w+/]+=*$/.test(a.data)) throw new HttpError(400, 'bad_request', 'audio must be a short WAV file in base64.');
+        rateLimit(`${user.sub} voice`, VOICE_PER_MINUTE);
+        return reply(await transcribe(env, { format: 'wav', data: a.data }, body.lang === 'en' ? 'en' : 'ar'));
+      }
       const messages = checkMessages(body?.messages);
       // Adding five tasks and starting the timer is one message from the user, not six
       const followUp = messages.at(-1).content.some(b => b.type === 'tool_result');

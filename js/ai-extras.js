@@ -1,4 +1,4 @@
-// Assistant extras: chat history (kept on this device) and voice typing.
+// Assistant extras: chat history, kept on this device.
 
 // ══════════════════════ HISTORY ══════════════════════
 const MAX_CHATS = 40;
@@ -63,71 +63,3 @@ export function snapshotHtml(box) {
   c.querySelectorAll('.ai-msg').forEach(m => { if (!m.textContent.trim() && !m.querySelector('img')) m.remove(); });
   return c.innerHTML;
 }
-
-// ══════════════════════ VOICE TYPING ══════════════════════
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-export const canListen = !!SR;
-// Chrome on Android repeats everything said so far in each result when it runs continuously,
-// which wrote sentences two and three times. There it listens one sentence at a time and restarts.
-const ANDROID = /Android/i.test(navigator.userAgent);
-const tidy = s => s.replace(/\s+/g, ' ').trim();
-
-let rec = null, keepOn = false, again = null;
-/** Listens until stopListening() is called (restarts itself if the browser stops on silence).
- *  lang: 'ar' | 'en'. onText(textSoFar). onEnd(finalText) when it stops. */
-export function listen(lang, { onText, onEnd, onError }) {
-  if (!SR) { onError?.('unsupported'); return () => {}; }
-  stopListening();
-  keepOn = true;
-  let done = '';                                   // text from earlier rounds (after a silence restart)
-  let fails = 0;                                   // rounds in a row that ended at once with nothing
-  const start = () => {
-    const r = new SR();
-    rec = r;
-    r.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
-    r.interimResults = true;
-    r.continuous = !ANDROID;
-    r.maxAlternatives = 1;
-    const began = Date.now();
-    let finals = '', heard = false, problem = '';
-    r.onresult = e => {
-      let interim = '';
-      finals = ''; heard = true;
-      for (let i = 0; i < e.results.length; i++) {
-        const x = e.results[i];
-        if (x.isFinal) finals += x[0].transcript + ' '; else interim += x[0].transcript;
-      }
-      onText?.(tidy(done + ' ' + finals + interim));
-    };
-    r.onerror = e => {
-      problem = e.error;
-      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'aborted', 'language-not-supported'].includes(e.error)) {
-        const mine = keepOn;                       // "aborted" also comes from our own stop
-        keepOn = false;
-        if (e.error !== 'aborted' && mine) onError?.(e.error);
-      }
-    };
-    r.onend = () => {
-      if (rec !== r) return;
-      done = tidy(done + ' ' + finals);
-      // No internet makes it end at once, over and over: give up after a few tries
-      fails = !heard && Date.now() - began < 1500 && problem !== 'no-speech' ? fails + 1 : 0;
-      if (keepOn && fails >= 4) { keepOn = false; onError?.(problem || 'network'); }
-      if (keepOn) { again = setTimeout(() => { again = null; try { start(); } catch (x) { finish(); } }, fails ? 400 : 60); return; }
-      finish();
-    };
-    r.start();
-  };
-  const finish = () => { keepOn = false; rec = null; onEnd?.(done); };
-  finishNow = finish;
-  try { start(); } catch (x) { keepOn = false; rec = null; onError?.('start'); }
-  return stopListening;
-}
-let finishNow = null;
-export function stopListening() {
-  keepOn = false;
-  // Between two rounds nothing is running, so there is no "end" event to wait for
-  if (again) { clearTimeout(again); again = null; if (rec) { const f = finishNow; rec = null; f?.(); return; } }
-  try { rec?.stop(); } catch (e) {}
-}
-export const isListening = () => !!rec && keepOn;
