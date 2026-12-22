@@ -277,21 +277,25 @@ async function callWorker(messages, retried = false) {
   return data;
 }
 
+const voicePost = async (url, user, body, fresh, signal) => fetch(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken(fresh) },
+  body: JSON.stringify(body), signal,
+});
+/** The mic was just turned on: have the connection and the sign-in check ready before the first words. */
+export function warmVoice() {
+  const url = workerUrl(), user = auth.currentUser;
+  if (url && user) voicePost(url, user, { warm: true }).catch(() => {});
+}
 /** Voice typing: the AI writes down a short recording (WAV, base64). Nothing is kept or answered. */
 export async function transcribe(wav, lng, retried = false) {
   const url = workerUrl(), user = auth.currentUser;
   if (!url) throw new ClaudeError('config', 'no worker link');
   if (!user) throw new ClaudeError('auth', 'signed out');
-  const token = await user.getIdToken(retried);
-  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 50_000);
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 35_000);
   let r, data = null;
   try {
-    r = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ audio: { format: 'wav', data: wav }, lang: lng === 'en' ? 'en' : 'ar' }),
-      signal: ctrl.signal,
-    });
+    r = await voicePost(url, user, { audio: { format: 'wav', data: wav }, lang: lng === 'en' ? 'en' : 'ar' }, retried, ctrl.signal);
     data = await r.json().catch(() => null);
   } catch (e) {
     throw new ClaudeError(ctrl.signal.aborted ? 'timeout' : 'network', e.message);

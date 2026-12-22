@@ -11,7 +11,7 @@ import { getLang, fillText, arCount, clock } from './i18n.js';
 import { toISODate, todayISO, parseISODate, addDays, daysUntil, weekDays } from './dates.js';
 import { minutesOn, minutesInDays, computeStreak } from './study.js';
 import { kbFind, kbAnswer, kbInit } from './assistant-kb.js';
-import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped, pauseTurn, getChatState, setChatState, transcribe } from './assistant-claude.js';
+import { claudeReady, claudeTurn, claudeText, whyText, resetClaude, getSkills, putSkill, dropSkill, stopClaude, wasStopped, pauseTurn, getChatState, setChatState, transcribe, warmVoice } from './assistant-claude.js';
 import { loadChats, saveChat, deleteChat, snapshotHtml } from './ai-extras.js';
 import { canListen, listen, stopListening, cancelListening, isListening, isWriting, voiceWaits, voiceLang, IOS } from './voice.js';
 import { renderMath } from './ai-pdf.js';
@@ -3319,6 +3319,7 @@ let micLang = (() => { try { return localStorage.getItem('wq_mic_lang2') || ''; 
 function micLangNow() { return micLang || 'ar'; }     // Arabic by default; the ع / EN button switches
 function paintMic() {
   const mic = $('ai-mic'), writing = isWriting();
+  if (!isListening() && !writing) $('ai-form').classList.remove('is-catching');
   $('ai-mic-lang').textContent = micLangNow() === 'ar' ? 'ع' : 'EN';
   mic.classList.toggle('is-on', isListening());
   mic.classList.toggle('is-writing', writing);
@@ -3343,6 +3344,8 @@ function toggleMic() {
   const mine = fn => (...a) => { if (session === micSession) fn(...a); };
   listen(micLangNow(), {
     write: claudeReady() ? transcribe : null,
+    warm: warmVoice,
+    onBusy: mine(yes => $('ai-form').classList.toggle('is-catching', yes)),
     onStart: mine(paintMic),
     onState: mine(paintMic),
     onLevel: mine(v => $('ai-mic').style.setProperty('--loud', v.toFixed(2))),

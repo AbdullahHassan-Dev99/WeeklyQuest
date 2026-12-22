@@ -53,6 +53,8 @@ export default {
       if (raw.length > MAX_BODY_CHARS) throw new HttpError(413, 'too_long', 'This chat is too long. Clear it and start again.');
       let body;
       try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'bad_request', 'Body must be JSON.'); }
+      // The mic was just turned on: the connection and the sign-in check are ready now
+      if (body?.warm === true) return reply({ ok: true });
       // ── Voice typing: write down a recording ──
       if (body?.audio) {
         if (provider !== 'gemini') throw new HttpError(400, 'no_voice', 'Voice typing needs PROVIDER = gemini.');

@@ -2312,6 +2312,13 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .ai-hist-note { opacity: .55; font-size: .7rem; text-align: center; }
 .ai-mic.is-on { background: #c0392b !important; color: #fff; animation: micPulse 1s infinite; outline: calc(var(--loud, 0) * 9px) solid rgba(192,57,43,.55); }      /* the ring grows with your voice */
 .ai-mic.is-writing { opacity: .75; cursor: progress; }
+/* Words were heard and are on their way: three dots move in the corner of the box */
+.ai-form { position: relative; }
+.ai-form.is-catching::after {
+  content: ''; position: absolute; inset-inline-end: 22px; top: 18px; width: 30px; height: 6px; pointer-events: none;
+  background: radial-gradient(circle, var(--accent-light) 60%, transparent 62%) 0 0 / 10px 6px; animation: catching 1s steps(4) infinite;
+}
+@keyframes catching { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -34% 0 0); } }
 @keyframes micPulse { 50% { box-shadow: 0 0 0 6px rgba(192,57,43,.35); } }
 .ai-mic-lang { min-width: 32px; padding: 0 6px; border: 2px solid var(--px-ink); background: var(--bg-elevated); color: inherit; font-weight: 700; font-size: .8rem; cursor: pointer; align-self: stretch; }
 .ai-bubble { position: relative; }
