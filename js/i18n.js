@@ -216,7 +216,7 @@ const DICT = {
     resetPassword: 'استرجاع الباسورد', resetDesc: 'اكتب إيميلك وهنبعتلك لينك تغيّر بيه الباسورد.',
     sendResetLink: 'ابعت اللينك', sendingLink: 'جاري الإرسال...', rememberPassword: 'افتكرت الباسورد؟', backToLogin: 'ارجع للدخول',
     createAccount: 'إنشاء حساب', creating: 'جاري الإنشاء...', displayName: 'الاسم', haveAccount: 'عندك حساب؟',
-    namePh: 'مثلاً: أحمد', passPh: '6 حروف على الأقل',
+    namePh: 'مثلاً: أحمد', passPh: '\u20676 حروف على الأقل\u2069',
     fillAll: 'املا كل الخانات.', enterEmail: 'اكتب الإيميل بتاعك.',
     resetSent: 'بعتنالك إيميل تغيير الباسورد! شوف الـ Inbox (والـ Spam).', resetSentToast: 'الإيميل اتبعت!',
     passShort: 'الباسورد لازم يكون 6 حروف على الأقل.',
