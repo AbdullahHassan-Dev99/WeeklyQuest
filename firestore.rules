@@ -19,6 +19,12 @@ service cloud.firestore {
       return signedIn() && notBanned() && exists(/databases/$(database)/documents/users/$(userId)/partners/$(request.auth.uid));
     }
 
+    // The invite code belongs to userId and has not expired
+    function validInvite(code, userId) {
+      let invite = get(/databases/$(database)/documents/inviteCodes/$(code)).data;
+      return invite.uid == userId && invite.get('expires', timestamp.value(0)) > request.time;
+    }
+
     // Roles + kicks: only the site owner writes; each user may read their own
     match /roles/{uid} {
       allow read: if isSiteOwner() || (signedIn() && request.auth.uid == uid);
@@ -58,9 +64,9 @@ service cloud.firestore {
       match /partners/{otherUid} {
         allow read: if isOwner(userId) || (signedIn() && request.auth.uid == otherUid);
         allow create: if isOwner(userId)
-          || (signedIn() && request.auth.uid == otherUid
+          || (signedIn() && request.auth.uid == otherUid && notBanned()
               && request.resource.data.code is string
-              && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.code)).data.uid == userId);
+              && validInvite(request.resource.data.code, userId));
         allow update: if isOwner(userId);
         allow delete: if isOwner(userId) || (signedIn() && request.auth.uid == otherUid);
       }
@@ -79,7 +85,7 @@ service cloud.firestore {
     match /inviteCodes/{code} {
       allow get: if signedIn();
       allow list: if false;
-      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+      allow create, update: if signedIn() && notBanned() && request.resource.data.uid == request.auth.uid
         && (resource == null || resource.data.uid == request.auth.uid);
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }

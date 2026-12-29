@@ -25,6 +25,7 @@ let pUnsubs = [];           // listeners on the selected partner
 let pData = { profile: null, tasks: [], sessions: [] };
 let ticker = null;
 
+// The old, guessable code. Only used to delete the ones already published.
 function generateInviteCode(uid, weekKey) {
   let hash = 0;
   const str = uid + weekKey;
@@ -111,19 +112,42 @@ export function stopPartner() {
   $('ch-partner-row').classList.add('hidden');
 }
 
-/** My invite code for this week. Last weeks' codes are deleted so they stop working. */
+/** A code nobody can work out: 10 random characters, without look-alikes (0/O, 1/I). */
+function randomCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return 'QUEST-' + [...crypto.getRandomValues(new Uint8Array(10))].map(n => abc[n % abc.length]).join('');
+}
+
+/** My invite code for this week. It is kept in weeklyNotes/invite, which only I can read,
+ *  and stops working on Sunday (firestore.rules checks `expires`). fresh = replace it now. */
 let codeWeek = '';
-function publishCode(uid) {
+async function publishCode(uid, fresh = false) {
   const wk = codeWeek = getWeekKeyForDate(new Date());
-  const code = generateInviteCode(uid, wk);
-  $('invite-code-text').textContent = code;
-  setDoc(doc(db, 'inviteCodes', code), { uid, weekKey: wk }).catch(e => console.error('invite', e.code || e));
-  const key = `wq_codes_clean_${uid}`;
-  if (lsGet(key) === wk) return;
-  lsSet(key, wk);
-  for (let back = 1; back <= 12; back++) {
-    const old = generateInviteCode(uid, getWeekKeyForDate(new Date(), -back));
-    if (old !== code) deleteDoc(doc(db, 'inviteCodes', old)).catch(() => {});     // refused when there is none
+  const mine = doc(db, 'users', uid, 'weeklyNotes', 'invite');
+  try {
+    const old = (await getDoc(mine)).data();
+    if (store.user?.uid !== uid) return;          // signed out meanwhile
+    if (!fresh && old?.weekKey === wk) { $('invite-code-text').textContent = old.code; return; }
+    const code = randomCode();
+    const expires = new Date();
+    expires.setDate(expires.getDate() + 7 - expires.getDay());
+    expires.setHours(0, 0, 0, 0);
+    await setDoc(doc(db, 'inviteCodes', code), { uid, weekKey: wk, expires });
+    await setDoc(mine, { code, weekKey: wk });
+    if (store.user?.uid === uid) $('invite-code-text').textContent = code;
+    if (old?.code) deleteDoc(doc(db, 'inviteCodes', old.code)).catch(() => {});
+  } catch (e) { console.error('invite', e.code || e); }
+  dropOldCodes(uid);
+}
+
+/** Before Dec 2026 the code was worked out from the account id, so anyone who had been a
+ *  partner could work it out again. Delete those codes once. */
+function dropOldCodes(uid) {
+  const key = `wq_old_codes_gone_${uid}`;
+  if (lsGet(key)) return;
+  lsSet(key, '1');
+  for (let back = 0; back <= 12; back++) {
+    deleteDoc(doc(db, 'inviteCodes', generateInviteCode(uid, getWeekKeyForDate(new Date(), -back)))).catch(() => {});     // refused when there is none
   }
 }
 
@@ -291,6 +315,7 @@ async function disconnect() {
     deleteDoc(doc(db, 'users', uid, 'partners', pid)),
     deleteDoc(doc(db, 'users', pid, 'partners', uid)),
   ]);
+  publishCode(uid, true);        // they know my code: without a new one they could connect again
   lsDel('wq_partner_sel');
   toast(t('disconnected'), '👋');
 }
