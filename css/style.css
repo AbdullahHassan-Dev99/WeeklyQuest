@@ -1115,6 +1115,9 @@ body {
   .weekly-grid { grid-template-columns: 1fr; }
   .partner-layout { grid-template-columns: 1fr; }
   .partner-stats-grid { grid-template-columns: repeat(2, 1fr); }
+  /* The two buttons go under the name, so it isn't squeezed into a thin column */
+  .partner-info { flex: 1 1 calc(100% - 68px); min-width: 0; }
+  .partner-profile .btn { flex: 1; }
 }
 
 @media (max-width: 680px) {
